@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-08 — Printable warehouse slip for orders
+- **Print warehouse slip** on every placed order (and **Print slip** on each Fulfilment card) opens a one-page slip and the print dialog: order number, customer (code, mobile, email), **deliver-to** name, phone and address, **courier**, **notes** (boxed), items with tick boxes and quantities (no prices), the pick list by bin/lot/expiry (earliest expiry first), payment status, and sign-off lines for picked / checked / packed / handed to courier, plus tracking no. and box count.
+- Unpaid prepaid orders print a "NOT YET PAID: do not hand to the courier" banner; cancelled or returned orders print "DO NOT SHIP". Print → Save as PDF also works.
+
 ## 2026-12-07 — Email sends through Brevo; product photos
 - **Emails now go out through Brevo** (owner signed up 2026-12-07). Set **BREVO_API_KEY** and **EMAIL_FROM** in Vercel; Resend still works if RESEND_API_KEY is set instead (Brevo wins if both are). One shared sender handles order emails, staff notification emails and lead blasts. Optional EMAIL_REPLY_TO.
 - Lead blasts send each email separately with a List-Unsubscribe header; one bad address no longer fails the whole batch.

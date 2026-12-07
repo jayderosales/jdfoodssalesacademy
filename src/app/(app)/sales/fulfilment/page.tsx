@@ -83,6 +83,7 @@ export default async function FulfilmentPage() {
       <p>{r.customers?.name}</p>
       <p className="text-xs text-muted-foreground">{r.sales_order_lines.map((l) => `${l.products.sku} × ${Number(l.qty)}`).join(", ")}</p>
       {r.courier_note && <p className="text-xs">🚚 {r.courier_note}</p>}
+      <Link href={`/sales/orders/${r.id}/print?auto=1`} target="_blank" className="text-xs underline">🖨 Print slip</Link>
       <p className="text-xs text-muted-foreground">{formatDate(r.dispatched_at ?? r.ready_at ?? r.confirmed_at, true)}</p>
       {c?.step && (
         <ActionForm action={fulfilAction} submitLabel={c.button!} className="mt-2" confirm={c.step === "ready" ? "Mark ready for pickup? Stock will be deducted." : undefined}>

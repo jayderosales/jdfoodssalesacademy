@@ -80,7 +80,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
       <PageHeader
         title={`Order ${order.number}`}
         description={`${CHANNEL_LABEL[order.channel] ?? order.channel} · ${order.payment_mode === "terms" ? `on ${order.terms_days}-day terms` : "pay before release"} · ships from ${order.locations?.name ?? "?"}`}
-        actions={<StatusBadge status={st} className="text-sm" />}
+        actions={<div className="flex items-center gap-2">{!draft && <Link href={`/sales/orders/${id}/print?auto=1`} target="_blank" className="rounded-lg border px-3 py-1.5 text-sm">🖨 Print warehouse slip</Link>}<StatusBadge status={st} className="text-sm" /></div>}
       />
       {st === "cancelled" || st === "returned" ? <p className="mb-4 rounded-lg bg-muted p-3 text-sm">Reason: {order.cancel_reason || "—"}</p> : null}
 
