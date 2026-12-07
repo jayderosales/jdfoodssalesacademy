@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-08 — Add bank and e-wallet accounts from Cash and banks
+- **Accounting → Cash and banks → + Add a bank or e-wallet account** (finance head / anyone allowed to manage the chart of accounts): type (bank, e-wallet or cash fund), name, optional last 4 digits and a note. It creates a ledger account under Assets with the next free code (1070, 1080, 1090, then 1061–1099), so it shows at once in Cash and banks, statement import, supplier payments, expenses and payment-method mapping.
+- Only the last 4 digits are stored (bank details are a restricted data class). Opening balances are entered as a journal entry.
+- 349 tests.
+
 ## 2026-12-08 — Printable warehouse slip for orders
 - **Print warehouse slip** on every placed order (and **Print slip** on each Fulfilment card) opens a one-page slip and the print dialog: order number, customer (code, mobile, email), **deliver-to** name, phone and address, **courier**, **notes** (boxed), items with tick boxes and quantities (no prices), the pick list by bin/lot/expiry (earliest expiry first), payment status, and sign-off lines for picked / checked / packed / handed to courier, plus tracking no. and box count.
 - Unpaid prepaid orders print a "NOT YET PAID: do not hand to the courier" banner; cancelled or returned orders print "DO NOT SHIP". Print → Save as PDF also works.

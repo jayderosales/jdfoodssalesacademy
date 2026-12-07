@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requirePermission } from "@/lib/auth";
+import { nextCashCode } from "@/lib/accounting/cash-code";
 import { parseMoney } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
 
@@ -55,6 +56,36 @@ export async function saveAccount(_: FormState, form: FormData): Promise<FormSta
   if (error) return fail(error);
   revalidatePath("/accounting/accounts");
   return { message: id ? "Account saved." : "Account added." };
+}
+
+/** Cash and banks → add a bank, e-wallet or cash account: a ledger account under Assets with the next free cash code. */
+export async function addCashAccount(_: FormState, form: FormData): Promise<FormState> {
+  await requirePermission("accounting.coa.manage");
+  const v = z
+    .object({
+      kind: z.enum(["bank", "ewallet", "cash"]),
+      name: z.string().trim().min(2, "Enter the bank and account name, e.g. BDO savings.").max(80),
+      last4: z.preprocess((x) => (x == null ? "" : String(x).trim()), z.string().regex(/^([0-9]{4})?$/, "Last 4 digits: exactly 4 numbers, or leave it blank.")),
+      description: text(300),
+    })
+    .safeParse(Object.fromEntries(form));
+  if (!v.success) return { error: v.error.issues[0].message };
+  const supabase = await createClient();
+  const { data: rows, error: rErr } = await supabase.from("accounts").select("code, system_key, parent_id");
+  if (rErr) return fail(rErr);
+  const all = (rows as { code: string; system_key: string | null; parent_id: string | null }[] | null) ?? [];
+  const code = nextCashCode(all.map((a) => a.code));
+  if (!code) return { error: "No free account codes left for cash and banks. Add it in the chart of accounts instead." };
+  const parent = all.find((a) => a.system_key === "bank_main")?.parent_id ?? null;
+  const name = `${v.data.name}${v.data.last4 ? ` ••${v.data.last4}` : ""}`;
+  const { error } = await supabase.from("accounts").insert({
+    code, name, type: "asset", subtype: v.data.kind === "cash" ? "cash" : "bank", parent_id: parent,
+    description: v.data.description || (v.data.kind === "ewallet" ? "E-wallet" : ""), needs_verification: false,
+  });
+  if (error) return fail(error);
+  revalidatePath("/accounting/banks");
+  revalidatePath("/accounting/accounts");
+  return { message: `Added ${code} ${name}. Record its opening balance with a journal entry.` };
 }
 
 export async function setMethodAccount(_: FormState, form: FormData): Promise<FormState> {
