@@ -399,3 +399,28 @@ describe("repricing: price list % off SRP, negotiated prices, before payment", (
     await expect(t.as(wh, `select public.reprice_sales_order($1, null)`, [o.id])).rejects.toThrow(/can't change prices/);
   });
 });
+
+describe("shop: proof photo added to a payment already waiting", () => {
+  it("attaches to the customer's waiting payment instead of creating another", async () => {
+    const r = (await t.asAnon<{ r: { number: string } }>(`select public.place_shop_order($1) r`, [
+      JSON.stringify({ name: "Late Proof", mobile: "09185559999", email: "late@example.com", address: { line: "3 Luna St", city: "Davao" }, lines: [{ sku: "P1-1L", qty: 1 }] }),
+    ]))[0].r;
+    await t.asAnon(`select public.submit_shop_payment($1, '09185559999', 'bank_transfer', 'UB-REF-777', 256)`, [r.number]);
+    await t.db.query(`select public.submit_shop_payment_proof($1, '09185559999', $2, '', null)`, [r.number, `${r.number}/late.jpg`]);
+    const ps = (await t.db.query<{ reference: string; proof_path: string; status: string }>(`select p.reference, p.proof_path, p.status from public.payments p join public.sales_orders o on o.id = p.order_id where o.number = $1`, [r.number])).rows;
+    expect(ps).toEqual([{ reference: "UB-REF-777", proof_path: `${r.number}/late.jpg`, status: "pending" }]);
+  });
+});
+
+describe("staff: proof photo on a recorded payment", () => {
+  it("whoever can record payments attaches a proof while it's pending; warehouse staff can't", async () => {
+    const c = (await t.as<{ id: string }>(head, `insert into public.customers (code, name) values ('', 'Proof Customer') returning id`))[0].id;
+    const p = (await t.as<{ p: string }>(acct, `select public.record_payment($1, null, 'gcash', 500, 'GC-STAFF-1') p`, [c]))[0].p;
+    await expect(t.as(wh, `select public.attach_payment_proof($1, $2)`, [p, `staff/${p}/x.jpg`])).rejects.toThrow(/can't add proof/);
+    await expect(t.as(acct, `select public.attach_payment_proof($1, 'staff/other/x.jpg')`, [p])).rejects.toThrow(/doesn't belong/);
+    await t.as(acct, `select public.attach_payment_proof($1, $2)`, [p, `staff/${p}/x.jpg`]);
+    expect((await one<{ proof_path: string }>(`select proof_path from public.payments where id = $1`, [p])).proof_path).toBe(`staff/${p}/x.jpg`);
+    await t.as(acct2, `select public.confirm_payment($1)`, [p]);
+    await expect(t.as(acct, `select public.attach_payment_proof($1, $2)`, [p, `staff/${p}/y.jpg`])).rejects.toThrow(/waiting to be confirmed/);
+  });
+});

@@ -102,7 +102,38 @@ export function OrderView({ number, isNew, proof, payment }: { number: string; i
           <h2 className="text-lg font-bold">Pay {formatMoney(balance.toFixed(2))}</h2>
           <BankDetails details={payment ?? { bank: "", account_name: "", account_no: "", instructions: order.instructions }} amount={balance.toFixed(2)} />
           {waitingCheck ? (
-            <Alert tone="neutral">We received your payment details and are checking them. This page updates once confirmed.</Alert>
+            <div className="space-y-3">
+              <Alert tone="neutral">We received your payment details and are checking them. This page updates once confirmed.</Alert>
+              {/* a customer who sent only a reference can still add the receipt photo (attaches to the same payment) */}
+              <form
+                className="space-y-2 rounded-xl border p-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const f = new FormData(e.currentTarget);
+                  const file = f.get("proof");
+                  if (!(file instanceof File) || file.size === 0) return setError("Choose a photo or screenshot of your receipt.");
+                  start(async () => {
+                    const fd = new FormData();
+                    fd.set("number", order.number);
+                    fd.set("mobile", mobile);
+                    fd.set("proof", await shrinkImage(file));
+                    fd.set("reference", String(f.get("reference") ?? ""));
+                    fd.set("amount", balance.toFixed(2));
+                    const r = await uploadPaymentProof(fd);
+                    if (r.error) setError(r.error);
+                    else {
+                      setError(null);
+                      setMsg("Thanks! We added your proof of payment. We'll confirm it soon.");
+                      load(mobile);
+                    }
+                  });
+                }}
+              >
+                <p className="text-sm font-medium">Add or replace your proof of payment</p>
+                <ProofFields required />
+                <Button type="submit" variant="outline" disabled={pending}>{pending ? "Sending…" : "Send proof photo"}</Button>
+              </form>
+            </div>
           ) : (
             <form
               className="grid gap-3 sm:grid-cols-3"

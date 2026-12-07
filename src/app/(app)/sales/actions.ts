@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requirePermission, requireUser } from "@/lib/auth";
 import { parseMoney } from "@/lib/money";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient, createClient, serviceKeyMissing } from "@/lib/supabase/server";
 
 export type FormState = { error?: string; message?: string };
 
@@ -245,6 +245,7 @@ async function rpcAndRefresh(fn: string, args: Record<string, unknown>, path: st
   if (error) return fail(error);
   after(dispatchCustomerMessagesQuietly); // status changes queue customer emails
   revalidatePath(path);
+  revalidatePath("/sales/orders/[id]", "page"); // e.g. a payment confirmed from the order page
   revalidatePath("/sales/fulfilment");
   revalidatePath("/sales");
   return { message: typeof data === "string" && okMessage.includes("{}") ? okMessage.replace("{}", data.replace(/_/g, " ")) : okMessage };
@@ -313,12 +314,22 @@ export async function recordPayment(_: FormState, form: FormData): Promise<FormS
     })
     .safeParse(Object.fromEntries(form));
   if (!v.success) return { error: v.error.issues[0].message };
+  const proof = form.get("proof");
+  const hasProof = proof instanceof File && proof.size > 0;
+  if (hasProof) {
+    const bad = checkProof(proof as File);
+    if (bad) return { error: bad };
+  }
   const supabase = await createClient();
-  const { error } = await supabase.rpc("record_payment", {
+  const { data: paymentId, error } = await supabase.rpc("record_payment", {
     p_customer: v.data.customer_id, p_order: v.data.order_id, p_method: v.data.method, p_amount: v.data.amount,
     p_reference: v.data.reference, p_paid_on: v.data.paid_on, p_notes: v.data.notes,
   });
   if (error) return fail(error);
+  if (hasProof) {
+    const up = await storeProof(String(paymentId), proof as File);
+    if (up) return { error: `Payment recorded, but the proof didn't upload: ${up} Add it again from the payment.` };
+  }
   revalidatePath("/sales/payments");
   if (v.data.order_id) revalidatePath(`/sales/orders/${v.data.order_id}`);
   revalidatePath(`/sales/customers/${v.data.customer_id}`);
@@ -504,4 +515,54 @@ export async function saveRepDiscountLimit(_: FormState, form: FormData): Promis
   if (error) return fail(error);
   revalidatePath("/sales/prices");
   return { message: `Reps can now give up to ${pct}% below the price list.` };
+}
+
+// ================================================================ proof of payment (staff)
+const PROOF_EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic", "application/pdf": "pdf" };
+
+function checkProof(file: File): string | null {
+  if (!PROOF_EXT[file.type]) return "Upload a photo (JPG, PNG, WebP, HEIC) or a PDF of the receipt.";
+  if (file.size > 10 * 1024 * 1024) return "That file is larger than 10 MB. Try a screenshot or a smaller photo.";
+  return null;
+}
+
+/** Store a receipt photo for a payment (private bucket, through the server) and link it. Returns an error or null. */
+async function storeProof(paymentId: string, file: File): Promise<string | null> {
+  if (serviceKeyMissing()) return "uploading isn't set up on the server.";
+  const admin = createAdminClient();
+  const path = `staff/${paymentId}/${crypto.randomUUID()}.${PROOF_EXT[file.type]}`;
+  const { error: upErr } = await admin.storage.from("payment-proofs").upload(path, file, { contentType: file.type, upsert: false });
+  if (upErr) {
+    console.error("staff proof upload", upErr.message);
+    return "the photo couldn't be stored.";
+  }
+  const supabase = await createClient(); // linked with the user's own permission check
+  const { error } = await supabase.rpc("attach_payment_proof", { p_payment: paymentId, p_path: path });
+  if (error) {
+    await admin.storage.from("payment-proofs").remove([path]);
+    console.error("staff proof link", error.message);
+    return friendly(error.message);
+  }
+  return null;
+}
+
+/** Attach a receipt photo to a payment that's still waiting to be confirmed (e.g. the customer sent it later). */
+export async function addPaymentProof(_: FormState, form: FormData): Promise<FormState> {
+  await requirePermission(["sales.payments.record", "sales.payments.confirm"]);
+  const id = uuid.parse(form.get("id"));
+  const file = form.get("proof");
+  if (!(file instanceof File) || file.size === 0) return { error: "Choose the photo or PDF of the receipt." };
+  const bad = checkProof(file);
+  if (bad) return { error: bad };
+  // the person must be able to see the payment (RLS), and it must still be pending
+  const supabase = await createClient();
+  const { data: p } = await supabase.from("payments").select("id, status, order_id").eq("id", id).maybeSingle();
+  const pay = p as { id: string; status: string; order_id: string | null } | null;
+  if (!pay) return { error: "Payment not found." };
+  if (pay.status !== "pending") return { error: "Proof can only be added while the payment is waiting to be confirmed." };
+  const up = await storeProof(id, file);
+  if (up) return { error: `The proof didn't upload: ${up}` };
+  revalidatePath("/sales/payments");
+  if (pay.order_id) revalidatePath(`/sales/orders/${pay.order_id}`);
+  return { message: "Proof of payment attached." };
 }

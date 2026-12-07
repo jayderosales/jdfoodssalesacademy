@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-07 — Proof of payment on orders, approval from the order
+- **Staff order page**: record a payment with a photo of the receipt, or **Add proof** to a payment still waiting. Each payment shows **View proof of payment**.
+- **Payment approval on the order**: finance sees **Confirm payment** and **Reject** next to each waiting payment, with the proof. The person who recorded a payment can't confirm it.
+- **Customer order page**: while a payment is being checked, the customer can still **add or replace the proof photo**. It attaches to the same payment (no duplicate payment) and finance is notified.
+- 335 tests. Migration 20261211000002 applied to Supabase.
+
 ## 2026-12-07 — Sales: repricing by price list and negotiated discount
 - **Price lists can be a % off SRP** (Sales → Prices: e.g. Reseller 15%, Distributor 25%, Corporate 10%). A fixed price for a product on a list still wins, and customer-specific prices still win over both.
 - **Change prices on an order** (order page → "Change prices"): apply another price list (the customer is a reseller, distributor or corporate account) and/or an agreed price or extra discount per line. Allowed until a payment is confirmed. Then prices lock.

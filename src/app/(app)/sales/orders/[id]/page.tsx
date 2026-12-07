@@ -9,7 +9,7 @@ import { can, getAccess, getSettings, requireUser } from "@/lib/auth";
 import { formatMoney } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
 import { formatDate } from "@/lib/utils";
-import { addOrderLine, cancelOrder, deleteDraftOrder, fulfilAction, placeOrder, recordPayment, removeOrderLine, repriceOrder } from "../../actions";
+import { addOrderLine, addPaymentProof, cancelOrder, confirmPayment, rejectPayment, deleteDraftOrder, fulfilAction, placeOrder, recordPayment, removeOrderLine, repriceOrder } from "../../actions";
 import { CHANNEL_LABEL, METHOD_LABEL, SellableDatalist } from "../../parts";
 
 export const metadata = { title: "Sales order" };
@@ -33,7 +33,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const order = o as unknown as Order;
   const [{ data: lines }, { data: pays }, { data: allocs }, { data: ships }, { data: inv }, { data: pickups }] = await Promise.all([
     supabase.from("sales_order_lines").select("id, qty, list_price, unit_price, discount_pct, line_total, price_source, products(sku, name, base_unit)").eq("order_id", id).order("id"),
-    supabase.from("payments").select("id, number, method, amount, reference, status, paid_on, from_customer, reject_reason").eq("order_id", id).order("created_at"),
+    supabase.from("payments").select("id, number, method, amount, reference, status, paid_on, from_customer, reject_reason, proof_path, received_by").eq("order_id", id).order("created_at"),
     supabase.from("sales_order_allocations").select("id, qty, movement_id, products(sku, name), batches(lot_no, expiry_date), bins(code)").eq("order_id", id),
     supabase.from("shipments").select("courier, tracking_no, fee_info, dispatched_at, delivered_at, pod_note, locations(name)").eq("order_id", id).order("created_at"),
     supabase.from("billing_invoices").select("id, number, issued_on, due_on, status, total, si_issuances(series, si_no, status)").eq("order_id", id).maybeSingle(),
@@ -47,7 +47,15 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const repLimit = Number((settings as unknown as { rep_max_discount_pct?: string } | null)?.rep_max_discount_pct ?? 10);
   type Line = { id: string; qty: string; list_price: string; unit_price: string; discount_pct: string; line_total: string; price_source: string; products: { sku: string; name: string; base_unit: string } };
   const ls = (lines as unknown as Line[] | null) ?? [];
-  const ps = (pays as { id: string; number: string; method: string; amount: string; reference: string; status: string; paid_on: string; from_customer: boolean; reject_reason: string }[] | null) ?? [];
+  const ps = (pays as { id: string; number: string; method: string; amount: string; reference: string; status: string; paid_on: string; from_customer: boolean; reject_reason: string; proof_path: string | null; received_by: string | null }[] | null) ?? [];
+  const canConfirm = can(access, "sales.payments.confirm");
+  // proof-of-payment photos: short-lived private links (storage policy: finance, sales heads, read-only roles)
+  const proofPaths = ps.map((p) => p.proof_path).filter((x): x is string => !!x);
+  const proofUrls = new Map<string, string>();
+  if (proofPaths.length) {
+    const { data: signed } = await supabase.storage.from("payment-proofs").createSignedUrls(proofPaths, 600);
+    for (const x of signed ?? []) if (x.path && x.signedUrl) proofUrls.set(x.path, x.signedUrl);
+  }
   const al = (allocs as unknown as { id: string; qty: string; movement_id: number | null; products: { sku: string; name: string }; batches: { lot_no: string; expiry_date: string | null }; bins: { code: string } }[] | null) ?? [];
   const sh = (ships as unknown as { courier: string; tracking_no: string; fee_info: string | null; dispatched_at: string; delivered_at: string | null; pod_note: string; locations: { name: string } | null }[] | null) ?? [];
   const invoice = inv as unknown as { id: string; number: string; issued_on: string; due_on: string | null; status: string; total: string; si_issuances: { series: string; si_no: number; status: string }[] } | null;
@@ -204,6 +212,30 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                     <span>{p.number} · {METHOD_LABEL[p.method] ?? p.method}{p.reference ? ` · ref ${p.reference}` : ""}{p.from_customer ? " · sent by customer" : ""} · {formatDate(p.paid_on)}</span>
                     <span className="flex items-center gap-2"><b className="tabular-nums">{formatMoney(p.amount)}</b><StatusBadge status={p.status === "confirmed" ? "approved" : p.status} /></span>
                     {p.reject_reason && <span className="w-full text-xs text-danger">Rejected: {p.reject_reason}</span>}
+                    {p.proof_path && (
+                      <span className="w-full text-xs">
+                        {proofUrls.get(p.proof_path)
+                          ? <a href={proofUrls.get(p.proof_path)} target="_blank" rel="noreferrer" className="font-medium text-brand underline">View proof of payment</a>
+                          : <span className="text-muted-foreground">Proof of payment attached</span>}
+                      </span>
+                    )}
+                    {p.status === "pending" && canConfirm && p.received_by !== me.id && (
+                      <span className="flex w-full flex-wrap items-start gap-2 rounded-lg bg-amber-50 p-2">
+                        <span className="w-full text-xs text-amber-900">{p.proof_path ? "Check the proof against the bank or e-wallet, then confirm." : "No proof attached: check the bank or e-wallet statement for this reference."}</span>
+                        <ActionForm action={confirmPayment} submitLabel="Confirm payment" className="flex"><input type="hidden" name="id" value={p.id} /></ActionForm>
+                        <ActionForm action={rejectPayment} submitLabel="Reject" variant="outline" className="flex gap-1">
+                          <input type="hidden" name="id" value={p.id} />
+                          <Input name="reason" placeholder="Why?" required className="h-9 w-36" aria-label="Reason for rejecting" />
+                        </ActionForm>
+                      </span>
+                    )}
+                    {p.status === "pending" && p.received_by === me.id && <span className="w-full text-xs text-muted-foreground">You recorded this payment; someone else confirms it.</span>}
+                    {!p.proof_path && p.status === "pending" && canPay && (
+                      <ActionForm action={addPaymentProof} submitLabel="Add proof" variant="outline" className="flex w-full flex-wrap items-center gap-2">
+                        <input type="hidden" name="id" value={p.id} />
+                        <input name="proof" type="file" accept="image/*,application/pdf" required className="text-xs" aria-label={`Proof of payment for ${p.number}`} />
+                      </ActionForm>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -219,6 +251,11 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                 <Field label="Amount" htmlFor="amount"><Input id="amount" name="amount" inputMode="decimal" defaultValue={balance.toFixed(2)} required /></Field>
                 <Field label="Reference" htmlFor="reference"><Input id="reference" name="reference" placeholder="Bank / GCash ref" /></Field>
                 <Field label="Date paid" htmlFor="paid_on"><Input id="paid_on" name="paid_on" type="date" /></Field>
+                <div className="sm:col-span-4">
+                  <Field label="Proof of payment (photo or PDF, optional)" htmlFor="proof" hint="The customer's transfer screenshot or deposit slip. Finance sees it when confirming.">
+                    <Input id="proof" name="proof" type="file" accept="image/*,application/pdf" />
+                  </Field>
+                </div>
               </ActionForm>
             )}
           </Card>
