@@ -73,7 +73,7 @@ export async function continueSending(_: FormState, form: FormData): Promise<For
   const id = uuid.parse(form.get("id"));
   const r = await dispatchLeadCampaigns(40_000);
   revalidatePath(`/sales/leads/blasts/${id}`);
-  if (r.note === "email not configured") return { error: "Email isn't set up yet. Add RESEND_API_KEY and EMAIL_FROM in Vercel, then try again." };
+  if (r.note === "email not configured") return { error: "Email isn't set up yet. Add BREVO_API_KEY and EMAIL_FROM in Vercel, then try again." };
   if (r.note) return { error: r.note };
   return { message: r.failed ? `Sent ${r.sent}; ${r.failed} will be retried.` : `Sent ${r.sent} more.` };
 }

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
 import { Alert, Badge, Card, CardTitle, PageHeader } from "@/components/ui";
 import { requirePermission } from "@/lib/auth";
+import { emailConfigured } from "@/lib/email";
 import { createClient } from "@/lib/supabase/server";
 import { formatDate } from "@/lib/utils";
 import { continueSending, deleteDraft, sendBlast, stopBlast } from "../actions";
@@ -30,7 +31,7 @@ export default async function BlastPage({ params }: { params: Promise<{ id: stri
   if (!data) notFound();
   const b = data as Blast;
   const s = BLAST_STATUS[b.status] ?? BLAST_STATUS.draft;
-  const emailReady = Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM);
+  const emailReady = emailConfigured();
 
   let problems: Recipient[] = [];
   let skipped = 0;
@@ -51,7 +52,7 @@ export default async function BlastPage({ params }: { params: Promise<{ id: stri
         description={b.status === "draft" ? "Draft: write it, send yourself a test, then send." : `Sent to ${b.stages.length ? b.stages.join(", ") : "all leads"} on ${formatDate(b.queued_at ?? b.created_at, true)}.`}
         actions={<Link href="/sales/leads/blasts" className="text-sm text-brand hover:underline">← All blasts</Link>}
       />
-      {!emailReady && <div className="mb-4"><Alert tone="danger">Email isn&apos;t set up yet, so blasts will wait until it is. Add RESEND_API_KEY and EMAIL_FROM in Vercel (and verify the jdfoods.ph domain in Resend).</Alert></div>}
+      {!emailReady && <div className="mb-4"><Alert tone="danger">Email isn&apos;t set up yet, so blasts will wait until it is. Add BREVO_API_KEY and EMAIL_FROM in Vercel (and verify the sender address or jdfoods.ph domain in Brevo).</Alert></div>}
 
       {b.status === "draft" ? (
         <div className="grid gap-6 lg:grid-cols-[1fr_18rem]">

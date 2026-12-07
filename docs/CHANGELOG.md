@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-07 — Email sends through Brevo; product photos
+- **Emails now go out through Brevo** (owner signed up 2026-12-07). Set **BREVO_API_KEY** and **EMAIL_FROM** in Vercel; Resend still works if RESEND_API_KEY is set instead (Brevo wins if both are). One shared sender handles order emails, staff notification emails and lead blasts. Optional EMAIL_REPLY_TO.
+- Lead blasts send each email separately with a List-Unsubscribe header; one bad address no longer fails the whole batch.
+- **Every product has a photo**: 306 matched from the company Google Drive folder, the rest show the JD Foods logo until a real photo is added (scripts/data/2026-12-07_product_photos.sql, already applied). Photos load only while the Drive files stay shared "anyone with the link".
+- 347 tests.
+
 ## 2026-12-07 — New orders alert the executives by email
 - **Every placed order** (online shop or staff, prepaid or credit) now notifies the **CEO, COO, CFO and CMO** in the app bell and by **email**: "New order SO-…: ₱total", with the customer, the channel and a link to the order. Before this, only the sales head and operations manager were told, in the app only.
 - Which roles count as executives is a setting (`app_settings.executive_roles`). Each person can still switch the email off under Notifications.

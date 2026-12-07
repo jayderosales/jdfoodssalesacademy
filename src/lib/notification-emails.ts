@@ -1,5 +1,5 @@
 import "server-only";
-import { sendEmail } from "@/lib/email";
+import { emailConfigured, sendEmail } from "@/lib/email";
 import { createAdminClient, serviceKeyMissing } from "@/lib/supabase/server";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -24,11 +24,11 @@ export function renderNotificationEmail(n: { title: string; body: string; href: 
 
 /**
  * Emails staff notifications that their rule marks "also email" (e.g. new orders to the executives). Safe to run from
- * several places at once: each email is claimed by one sender. Without Resend configured they wait (lapse after 3 days).
+ * several places at once: each email is claimed by one sender. Without an email provider configured they wait (lapse after 3 days).
  */
 export async function dispatchNotificationEmails(limit = 50): Promise<{ sent: number; failed: number; note?: string }> {
   if (serviceKeyMissing()) return { sent: 0, failed: 0, note: "service key not set" };
-  if (!process.env.RESEND_API_KEY || !process.env.EMAIL_FROM) return { sent: 0, failed: 0, note: "email not configured" };
+  if (!emailConfigured()) return { sent: 0, failed: 0, note: "email not configured" };
   const admin = createAdminClient();
   const { data, error } = await admin.rpc("claim_notification_emails", { p_limit: limit });
   if (error) {

@@ -1,6 +1,6 @@
 import "server-only";
 import { logoUrlFor } from "@/lib/branding";
-import { sendEmail } from "@/lib/email";
+import { emailConfigured, sendEmail } from "@/lib/email";
 import { dispatchNotificationEmails } from "@/lib/notification-emails";
 import { renderOrderEmail, type OrderEmailEvent } from "@/lib/sales/order-emails";
 import { createAdminClient, serviceKeyMissing } from "@/lib/supabase/server";
@@ -14,11 +14,11 @@ type Order = {
 
 /**
  * Sends queued customer emails (customer_messages). Safe to call often and from several places at once: each message
- * is claimed by one sender. Without Resend configured, messages stay queued (and are skipped after 3 days).
+ * is claimed by one sender. Without an email provider configured, messages stay queued (and are skipped after 3 days).
  */
 export async function dispatchCustomerMessages(limit = 20): Promise<{ sent: number; failed: number; note?: string }> {
   if (serviceKeyMissing()) return { sent: 0, failed: 0, note: "service key not set" };
-  if (!process.env.RESEND_API_KEY || !process.env.EMAIL_FROM) return { sent: 0, failed: 0, note: "email not configured" };
+  if (!emailConfigured()) return { sent: 0, failed: 0, note: "email not configured" };
   const admin = createAdminClient();
   const { data: claimed, error } = await admin.rpc("claim_customer_messages", { p_limit: limit });
   if (error) {

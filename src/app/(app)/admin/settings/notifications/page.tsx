@@ -21,7 +21,7 @@ export default async function NotificationSettingsPage() {
       <PageHeader title="Notifications & escalation" actions={<Link href="/admin/settings" className="text-sm text-brand underline">All settings</Link>} />
       <div className="mb-4 rounded-lg border bg-muted p-3 text-sm">
         Email delivery is <strong>{s?.email_enabled ? "on" : "off"}</strong>.{" "}
-        {!s?.email_enabled && "Everything arrives in the app's bell. Email switches on once the Resend account and jdfoods.ph DNS records are set up (see docs/SETUP_ACCOUNTS.md)."}
+        {!s?.email_enabled && "Everything arrives in the app's bell. Email switches on once BREVO_API_KEY and EMAIL_FROM are set in Vercel and the sender is verified in Brevo (see docs/SETUP_ACCOUNTS.md)."}
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>

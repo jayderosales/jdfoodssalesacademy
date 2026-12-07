@@ -1,5 +1,6 @@
 import "server-only";
 import { logoUrlFor } from "@/lib/branding";
+import { deliverMany, emailConfigured } from "@/lib/email";
 import { renderBlastEmail } from "@/lib/sales/blast-email";
 import { createAdminClient, serviceKeyMissing } from "@/lib/supabase/server";
 
@@ -7,39 +8,6 @@ type Claimed = { id: string; campaign_id: string; email: string; name: string; c
 
 export function siteUrl() {
   return (process.env.NEXT_PUBLIC_SITE_URL || "https://app.jdfoods.ph").replace(/\/$/, "");
-}
-
-/** One Resend batch call (up to 100 emails). Returns an error message, or null when accepted. */
-async function sendBatch(emails: { to: string; subject: string; text: string; html: string; unsubscribeUrl: string }[]): Promise<string | null> {
-  const key = process.env.RESEND_API_KEY;
-  const from = process.env.EMAIL_FROM;
-  if (!key || !from) return "Email isn't set up yet (RESEND_API_KEY / EMAIL_FROM).";
-  try {
-    const res = await fetch("https://api.resend.com/emails/batch", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify(
-        emails.map((e) => ({
-          from,
-          to: e.to,
-          subject: e.subject,
-          text: e.text,
-          html: e.html,
-          reply_to: process.env.EMAIL_REPLY_TO || undefined,
-          headers: { "List-Unsubscribe": `<${e.unsubscribeUrl}>` },
-        })),
-      ),
-    });
-    if (!res.ok) {
-      const msg = `Resend ${res.status}: ${(await res.text()).slice(0, 300)}`;
-      console.error(msg);
-      return msg;
-    }
-    return null;
-  } catch (e) {
-    console.error("Email blast batch failed", e);
-    return e instanceof Error ? e.message : String(e);
-  }
 }
 
 async function branding(admin: ReturnType<typeof createAdminClient>) {
@@ -55,7 +23,7 @@ async function branding(admin: ReturnType<typeof createAdminClient>) {
  */
 export async function dispatchLeadCampaigns(budgetMs = 40_000): Promise<{ sent: number; failed: number; note?: string }> {
   if (serviceKeyMissing()) return { sent: 0, failed: 0, note: "service key not set" };
-  if (!process.env.RESEND_API_KEY || !process.env.EMAIL_FROM) return { sent: 0, failed: 0, note: "email not configured" };
+  if (!emailConfigured()) return { sent: 0, failed: 0, note: "email not configured" };
   const admin = createAdminClient();
   const started = Date.now();
   let brand: Awaited<ReturnType<typeof branding>> | null = null;
@@ -74,15 +42,15 @@ export async function dispatchLeadCampaigns(budgetMs = 40_000): Promise<{ sent: 
       const unsubscribeUrl = `${siteUrl()}/unsubscribe/${r.unsubscribe_token}`;
       return { to: r.email, unsubscribeUrl, ...renderBlastEmail({ subject: r.subject, body: r.body, name: r.name, company: r.company, unsubscribeUrl, ...brand! }) };
     });
-    const err = await sendBatch(emails);
-    const ids = batch.map((r) => r.id);
-    const { error: fErr } = await admin.rpc("finish_campaign_recipients", { p_sent: err ? [] : ids, p_failed: err ? ids : [], p_error: err ?? "" });
+    const results = await deliverMany(emails.map((e) => ({ to: e.to, subject: e.subject, text: e.text, html: e.html, headers: { "List-Unsubscribe": `<${e.unsubscribeUrl}>` } })));
+    const ok = batch.filter((_, i) => results[i].sent).map((r) => r.id);
+    const bad = batch.filter((_, i) => !results[i].sent).map((r) => r.id);
+    const firstError = results.find((r) => !r.sent)?.error ?? "";
+    const { error: fErr } = await admin.rpc("finish_campaign_recipients", { p_sent: ok, p_failed: bad, p_error: firstError });
     if (fErr) console.error("finish_campaign_recipients", fErr.message);
-    if (err) {
-      failed += ids.length;
-      break; // provider problem: stop this run, retry later
-    }
-    sent += ids.length;
+    sent += ok.length;
+    failed += bad.length;
+    if (bad.length === batch.length) break; // provider problem: stop this run, retry later
   }
   return { sent, failed };
 }
@@ -101,6 +69,8 @@ export async function sendBlastTest(to: string, d: { subject: string; body: stri
   if (serviceKeyMissing()) return "The server key isn't set.";
   const brand = await branding(createAdminClient());
   const unsubscribeUrl = `${siteUrl()}/unsubscribe/test`;
+  if (!emailConfigured()) return "Email isn't set up yet (BREVO_API_KEY and EMAIL_FROM in Vercel).";
   const e = renderBlastEmail({ subject: `[Test] ${d.subject}`, body: d.body, name: d.name, company: "Sample Store", unsubscribeUrl, ...brand });
-  return sendBatch([{ to, unsubscribeUrl, ...e }]);
+  const [r] = await deliverMany([{ to, subject: e.subject, text: e.text, html: e.html }]);
+  return r.sent ? null : (r.error ?? "Not sent");
 }
