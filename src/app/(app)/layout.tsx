@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { after } from "next/server";
 import { dispatchCustomerMessagesQuietly } from "@/lib/customer-messages";
+import { dispatchLeadCampaignsQuietly } from "@/lib/lead-campaigns";
 import { CheckSquare } from "lucide-react";
 import { BottomNav, ModuleTabs, SideNavSections } from "@/components/app-nav";
 import { CommandPalette } from "@/components/command-palette";
@@ -28,6 +29,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const roleLabel = roleNames.join(", ") || "No role";
 
   after(dispatchCustomerMessagesQuietly); // queued customer emails (cheap when nothing is waiting)
+  after(dispatchLeadCampaignsQuietly); // email blasts still sending (one cheap query when none are)
 
   // "last active" feeds the at-risk flag; update at most every 10 minutes, after the page is sent (not in its way).
   if (!profile.last_active_at || Date.now() - new Date(profile.last_active_at).getTime() > ACTIVITY_THROTTLE_MS) {

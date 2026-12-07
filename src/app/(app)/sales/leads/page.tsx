@@ -32,7 +32,11 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <PageHeader title="Leads" description={`${open.length} open leads worth ${formatMoney(open.reduce((s, r) => s + Number(r.est_value), 0).toFixed(2))}. Won and lost show for 90 days.`} />
+      <PageHeader
+        title="Leads"
+        description={`${open.length} open leads worth ${formatMoney(open.reduce((s, r) => s + Number(r.est_value), 0).toFixed(2))}. Won and lost show for 90 days.`}
+        actions={can(access, "sales.campaigns.send") ? <Link href="/sales/leads/blasts" className="inline-flex h-9 items-center gap-1 rounded-lg border bg-white px-3 text-sm font-medium hover:border-brand">✉ Email blast</Link> : undefined}
+      />
       <form className="mb-3" action="/sales/leads"><Input name="q" defaultValue={sp.q ?? ""} placeholder="Search leads" className="h-9 max-w-xs" aria-label="Search leads" /></form>
       <div className="-mx-4 mb-6 flex gap-3 overflow-x-auto px-4 pb-2">
         {STAGES.map((s) => {

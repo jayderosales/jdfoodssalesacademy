@@ -42,6 +42,7 @@ export const PERMISSIONS = {
   "sales.view_all": { module: "sales", restricted: false },
   "sales.customers.manage": { module: "sales", restricted: false },
   "sales.crm": { module: "sales", restricted: false },
+  "sales.campaigns.send": { module: "sales", restricted: false },
   "sales.orders.create": { module: "sales", restricted: false },
   "sales.orders.discount": { module: "sales", restricted: false },
   "sales.pricing.manage": { module: "sales", restricted: false },

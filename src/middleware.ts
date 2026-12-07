@@ -3,8 +3,9 @@ import { createServerClient } from "@supabase/ssr";
 import { IDLE_LIMIT_COOKIE, LAST_SEEN_COOKIE, serverSessionExpired } from "@/lib/idle";
 
 // /demo is the sample-data preview; its layout returns 404 in production unless ENABLE_DEMO=1.
-// /shop and the landing page (/) are the public storefront; /api/paymongo receives the payment provider's webhook.
-const PUBLIC_PATHS = ["/login", "/auth", "/prehire", "/demo", "/join", "/register", "/offline", "/shop", "/api/paymongo"];
+// /shop and the landing page (/) are the public storefront; /api/paymongo receives the payment provider's webhook;
+// /api/cron is called by Vercel Cron (checks CRON_SECRET itself); /unsubscribe is the link in marketing emails.
+const PUBLIC_PATHS = ["/login", "/auth", "/prehire", "/demo", "/join", "/register", "/offline", "/shop", "/api/paymongo", "/api/cron", "/unsubscribe"];
 
 /**
  * Refreshes the Supabase session cookie, sends signed-out visitors to /login, and signs out sessions that have been

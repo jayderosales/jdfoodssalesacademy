@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-07 — Email blasts to leads
+- **Leads → Email blast**: write one email and send it to **all leads with an email address**, or only to leads in chosen **stages** (New, Contacted, Qualified, Proposal, Negotiation, Won, Lost). It shows how many leads it will reach before you send.
+- `{{name}}` and `{{business}}` personalise each email. Each email carries the logo and an **unsubscribe link**. Unsubscribed addresses are never emailed again, and each address gets only one email per blast, even if several leads share it.
+- **Save and email me a test** before sending. Once sent, a blast can't be edited. Progress (sent, waiting, failed, skipped) shows on the blast page. A blast can be stopped part-way.
+- Sent through Resend in batches of 100, in the background. A provider error is retried up to 3 times per address.
+- Who can send: sales head, marketing (CMO) and the CEO (new permission `sales.campaigns.send`).
+- Also: `/api/cron` is now reachable by Vercel Cron (it was being redirected to the sign-in page).
+- 342 tests. Migration 20261211000003 applied to Supabase.
+
 ## 2026-12-07 — Proof of payment on orders, approval from the order
 - **Staff order page**: record a payment with a photo of the receipt, or **Add proof** to a payment still waiting. Each payment shows **View proof of payment**.
 - **Payment approval on the order**: finance sees **Confirm payment** and **Reject** next to each waiting payment, with the proof. The person who recorded a payment can't confirm it.
