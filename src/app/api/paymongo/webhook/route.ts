@@ -1,4 +1,5 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
+import { dispatchCustomerMessagesQuietly } from "@/lib/customer-messages";
 import { parsePaidEvent, verifyPaymongoSignature } from "@/lib/sales/paymongo";
 import { createAdminClient, serviceKeyMissing } from "@/lib/supabase/server";
 
@@ -34,5 +35,6 @@ export async function POST(req: NextRequest) {
     console.error("paymongo webhook", error.message);
     return NextResponse.json({ error: "could not record" }, { status: 500 }); // PayMongo retries
   }
+  after(dispatchCustomerMessagesQuietly); // "payment confirmed" email
   return NextResponse.json({ ok: true });
 }

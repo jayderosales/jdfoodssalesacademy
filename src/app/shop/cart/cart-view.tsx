@@ -122,7 +122,7 @@ export function CartView({ payment }: { payment: PaymentDetails | null }) {
           <h2 className="text-lg font-bold">Checkout</h2>
           <Field label="Full name" htmlFor="name"><Input id="name" name="name" required autoComplete="name" /></Field>
           <Field label="Mobile number" htmlFor="mobile" hint="We'll use this to confirm your order."><Input id="mobile" name="mobile" required inputMode="tel" autoComplete="tel" placeholder="09XXXXXXXXX" /></Field>
-          <Field label="Email (optional)" htmlFor="email"><Input id="email" name="email" type="email" autoComplete="email" /></Field>
+          <Field label="Email" htmlFor="email" hint="We'll email your order confirmation and updates here."><Input id="email" name="email" type="email" required autoComplete="email" /></Field>
           <Field label="Street, barangay" htmlFor="line"><Input id="line" name="line" required autoComplete="street-address" /></Field>
           <div className="grid grid-cols-2 gap-2">
             <Field label="City / municipality" htmlFor="city"><Input id="city" name="city" required autoComplete="address-level2" /></Field>

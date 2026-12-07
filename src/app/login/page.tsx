@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { Alert, Card } from "@/components/ui";
 import { getAuthState, getSettings } from "@/lib/auth";
 import { Logo } from "@/components/logo";
+import { getPublicBranding } from "@/lib/branding";
 import { LoginForm } from "./login-form";
 
 export const metadata = { title: "Sign in" };
@@ -21,7 +22,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     <main className="flex min-h-dvh items-center justify-center p-4">
       <div className="w-full max-w-sm">
         <div className="mb-6 flex flex-col items-center text-center">
-          <Logo size={56} />
+          <Logo size={56} src={(await getPublicBranding()).logoUrl} />
           <h1 className="mt-3 text-2xl font-bold">{settings?.company_name ?? "JD Foods"} OS</h1>
           <p className="text-sm text-muted-foreground">Sign in with your work account.</p>
         </div>

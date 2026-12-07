@@ -1,6 +1,8 @@
 "use server";
 
+import { after } from "next/server";
 import { z } from "zod";
+import { dispatchCustomerMessagesQuietly } from "@/lib/customer-messages";
 import { createAdminClient, createClient, serviceKeyMissing } from "@/lib/supabase/server";
 import { getCatalog, getShopPrices } from "@/lib/sales/shop";
 import { parseMoney } from "@/lib/money";
@@ -27,7 +29,7 @@ export async function priceCart(skus: string[]) {
 const OrderSchema = z.object({
   name: z.string().trim().min(2, "Please enter your name.").max(120),
   mobile: z.string().trim().min(10, "Please enter your mobile number.").max(20),
-  email: z.union([z.literal(""), z.string().trim().email("That email address doesn't look right.")]),
+  email: z.string().trim().min(1, "Please enter your email: we send your order confirmation there.").email("That email address doesn't look right.").max(160),
   line: z.string().trim().min(5, "Please enter your street address.").max(300),
   city: z.string().trim().min(2, "Please enter your city.").max(80),
   province: z.string().trim().max(80),
@@ -50,6 +52,7 @@ export async function placeShopOrder(input: unknown): Promise<{ error?: string; 
     },
   });
   if (error) return { error: friendly(error) };
+  after(dispatchCustomerMessagesQuietly); // order confirmation email
   const r = data as { number: string; total: string | number };
   return { number: r.number, total: String(r.total) };
 }

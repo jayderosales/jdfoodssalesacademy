@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { dispatchCustomerMessagesQuietly } from "@/lib/customer-messages";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requirePermission, requireUser } from "@/lib/auth";
@@ -241,6 +243,7 @@ async function rpcAndRefresh(fn: string, args: Record<string, unknown>, path: st
   const supabase = await createClient();
   const { data, error } = await supabase.rpc(fn, args);
   if (error) return fail(error);
+  after(dispatchCustomerMessagesQuietly); // status changes queue customer emails
   revalidatePath(path);
   revalidatePath("/sales/fulfilment");
   revalidatePath("/sales");

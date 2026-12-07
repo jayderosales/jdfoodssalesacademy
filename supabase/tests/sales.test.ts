@@ -335,3 +335,33 @@ describe("shop: proof of payment photo and bank details", () => {
     expect(st.payments[0].status).toBe("pending");
   });
 });
+
+describe("shop: customer emails at each order step", () => {
+  it("queues one email per step for shop orders, claims each once, and retries failures", async () => {
+    const r = (await t.asAnon<{ r: { number: string } }>(`select public.place_shop_order($1) r`, [
+      JSON.stringify({ name: "Mail Buyer", mobile: "09185557777", email: "buyer@example.com", address: { line: "1 Mabini St", city: "Manila" }, lines: [{ sku: "P1-1L", qty: 1 }] }),
+    ]))[0].r;
+    const id = (await one<{ id: string }>(`select id from public.sales_orders where number = $1`, [r.number])).id;
+    const q = () => t.db.query<{ event: string; status: string; to_address: string }>(`select event, status, to_address from public.customer_messages where order_id = $1 order by created_at`, [id]).then((x) => x.rows);
+    expect(await q()).toEqual([{ event: "order_placed", status: "pending", to_address: "buyer@example.com" }]);
+    // customers and other staff can't read or write the queue directly
+    expect((await t.asAnon(`select 1 from public.customer_messages`).catch(() => [])).length).toBe(0);
+    await expect(t.asAnon(`select public.claim_customer_messages(10)`)).rejects.toThrow(/permission denied/);
+
+    // the sender (service role) claims it once; a second claim gets nothing; failure goes back to pending
+    const c1 = (await t.db.query<{ id: string }>(`select id from public.claim_customer_messages(10) where order_id = $1`, [id])).rows;
+    expect(c1.length).toBe(1);
+    expect((await t.db.query(`select id from public.claim_customer_messages(10) where order_id = $1`, [id])).rows.length).toBe(0);
+    await t.db.query(`select public.finish_customer_message($1, false, 'Resend 500')`, [c1[0].id]);
+    expect((await q())[0].status).toBe("pending");
+    const c2 = (await t.db.query<{ id: string }>(`select id from public.claim_customer_messages(10) where order_id = $1`, [id])).rows;
+    await t.db.query(`select public.finish_customer_message($1, true)`, [c2[0].id]);
+    expect((await q())[0].status).toBe("sent");
+
+    // payment confirmed → next email; the same step never queues twice
+    await t.asAnon(`select public.submit_shop_payment($1, '09185557777', 'gcash', 'GC-MAIL-1', 256)`, [r.number]);
+    const p = (await one<{ id: string }>(`select id from public.payments where order_id = $1`, [id])).id;
+    await t.as(acct, `select public.confirm_payment($1)`, [p]);
+    expect((await q()).map((m) => m.event)).toEqual(["order_placed", "payment_confirmed"]);
+  });
+});

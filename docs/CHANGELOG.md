@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-26 — Shop: order emails, email required, logo
+- **Email is required at checkout.**
+- **Customer emails** for shop orders: order confirmation (items, total, bank details, link to upload proof), payment confirmed, ready for the courier (pickup address), shipped (courier + tracking), delivered, cancelled (with the reason). Each step sends once. Emails go out right after the action, plus a daily backup run (Vercel cron, needs CRON_SECRET). They stay queued if email isn't set up yet, and are skipped after 3 days.
+- Sent through Resend once RESEND_API_KEY and EMAIL_FROM are set in Vercel (and the sending domain is verified in Resend).
+- **Logo**: the shop header, landing page, login page and customer emails use the logo uploaded in **Settings → Branding** (wide logos like the oval JD Foods logo are supported). The placeholder shows until one is uploaded.
+- Text messages (SMS) not built yet. Planned for "order placed" and "payment confirmed" once a provider is chosen.
+- 330 tests. Migration 20261210000004 applied to Supabase.
+
 ## 2026-11-26 — Shop: bank details and proof-of-payment upload
 - **Checkout** now shows where to pay (bank, account name, account number, with copy buttons) and lets the customer attach a photo or PDF of their proof of payment before placing the order. Phone photos are shrunk before upload.
 - **Order page**: same bank details. One form takes a photo, a reference number, or both (bank transfer, GCash or Maya).

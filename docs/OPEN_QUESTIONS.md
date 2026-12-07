@@ -51,6 +51,11 @@ Answer inline under each question (or in chat). Answered questions move to the b
 - **Morning email:** switch on email (Resend key + Settings → email) so the 7:00 summary arrives by email, not just in the bell.
 - **Targets:** enter this year's monthly sales targets (CEO reports → Targets), and per-rep targets if wanted.
 
+## Customer emails and SMS
+- **Turn on email (Resend):** create a Resend account, verify the jdfoods.ph domain (DNS records), then add RESEND_API_KEY, EMAIL_FROM (e.g. "JD Foods <orders@jdfoods.ph>") and EMAIL_REPLY_TO in Vercel. Add CRON_SECRET (any long random text) for the daily backup run.
+- **Upload the logo** in Settings → Branding (PNG with a transparent or white background works best).
+- **SMS:** choose a provider (Semaphore recommended for PH) when ready. Text messages are planned for "order placed" and "payment confirmed".
+
 ## Other open items (not blocking Phase 1)
 
 - **Supabase Auth settings to turn on** (dashboard → Authentication): leaked-password protection (advisor warning); session inactivity timeout / time-box (Pro plan). TOTP MFA is on by default.

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Logo } from "@/components/logo";
 import { getAuthState } from "@/lib/auth";
+import { getPublicBranding } from "@/lib/branding";
 import { BRAND_BLURBS, getCatalog, slugify } from "@/lib/sales/shop";
 import { CartLink } from "./shop/cart";
 import { ShopFooter } from "./shop/footer";
@@ -15,6 +16,7 @@ export const metadata = {
 
 /** Public landing page. Signed-in staff go straight to their dashboard. */
 export default async function Home() {
+  const { logoUrl } = await getPublicBranding();
   const { signedIn } = await getAuthState();
   if (signedIn) redirect("/dashboard");
 
@@ -30,7 +32,7 @@ export default async function Home() {
     <div className="flex min-h-dvh flex-col bg-white">
       <header className="sticky top-0 z-20 border-b bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
-          <Link href="/" className="flex items-center gap-2 font-bold"><Logo size={32} /><span>JD Foods</span></Link>
+          <Link href="/" className="flex items-center gap-2 font-bold"><Logo size={logoUrl ? 40 : 32} src={logoUrl} />{!logoUrl && <span>JD Foods</span>}</Link>
           <nav className="flex items-center gap-2 text-sm">
             <Link href="/shop" className="rounded-lg px-3 py-2 font-medium hover:bg-muted">Shop</Link>
             <Link href="/shop/track" className="hidden rounded-lg px-3 py-2 font-medium hover:bg-muted sm:inline">Track order</Link>
