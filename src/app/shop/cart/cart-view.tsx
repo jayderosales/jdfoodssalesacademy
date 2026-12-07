@@ -57,6 +57,9 @@ export function CartView({ payment }: { payment: PaymentDetails | null }) {
       lines: lines.filter((l) => !l.gone).map((l) => ({ sku: l.sku, qty: l.qty })),
     };
     const proof = f.get("proof");
+    if (!(proof instanceof File) || proof.size === 0) return setError("Please upload your proof of payment to place your order.");
+    if (!proof.type.startsWith("image/") && proof.type !== "application/pdf") return setError("Upload a photo or screenshot (JPG, PNG) or a PDF of your receipt.");
+    if (proof.size > 20 * 1024 * 1024) return setError("That file is too large. Try a screenshot or a smaller photo.");
     const reference = String(f.get("reference") ?? "");
     start(async () => {
       const r = await placeShopOrder(payload);
@@ -134,12 +137,12 @@ export function CartView({ payment }: { payment: PaymentDetails | null }) {
           <div className="space-y-2 border-t pt-3">
             <h3 className="font-semibold">Payment</h3>
             <BankDetails details={payment} amount={fromCentavos(total)} />
-            <p className="text-xs text-muted-foreground">Already paid? Attach the receipt now. Or place the order first and send it from your order page later.</p>
-            <ProofFields />
+            <p className="text-xs text-muted-foreground">Pay the total to the account above, then upload a screenshot or photo of your receipt to place your order.</p>
+            <ProofFields required />
           </div>
           {error && <Alert tone="danger">{error}</Alert>}
           <Button type="submit" className="w-full" disabled={pending || blocked}>{pending ? "Placing order…" : `Place order · ${formatMoney(fromCentavos(total))}`}</Button>
-          <p className="text-xs text-muted-foreground">We pack your order once we confirm your payment. You can also send your proof of payment from the order page after ordering.</p>
+          <p className="text-xs text-muted-foreground">We pack your order once we confirm your payment.</p>
         </form>
       </section>
     </div>
