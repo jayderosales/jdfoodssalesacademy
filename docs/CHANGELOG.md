@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-07 — Sales: repricing by price list and negotiated discount
+- **Price lists can be a % off SRP** (Sales → Prices: e.g. Reseller 15%, Distributor 25%, Corporate 10%). A fixed price for a product on a list still wins, and customer-specific prices still win over both.
+- **Change prices on an order** (order page → "Change prices"): apply another price list (the customer is a reseller, distributor or corporate account) and/or an agreed price or extra discount per line. Allowed until a payment is confirmed. Then prices lock.
+- **Rep discount limit**: reps can go up to 10% below the price list on their own (setting on Sales → Prices, admins only). Bigger discounts need the sales head or CEO. Enforced in the database.
+- Shop customers get an **"updated total" email** (with the bank details) when a placed order is repriced.
+- Checkout requires the proof-of-payment upload. Email is required at checkout.
+- 333 tests. Migration 20261211000001 applied to Supabase.
+
 ## 2026-11-26 — Shop: order emails, email required, logo
 - **Email is required at checkout.**
 - **Customer emails** for shop orders: order confirmation (items, total, bank details, link to upload proof), payment confirmed, ready for the courier (pickup address), shipped (courier + tracking), delivered, cancelled (with the reason). Each step sends once. Emails go out right after the action, plus a daily backup run (Vercel cron, needs CRON_SECRET). They stay queued if email isn't set up yet, and are skipped after 3 days.

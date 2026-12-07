@@ -450,3 +450,58 @@ export async function recordSi(_: FormState, form: FormData): Promise<FormState>
   if (!v.success) return { error: v.error.issues[0].message };
   return rpcAndRefresh("record_si", { p_invoice: v.data.invoice_id, p_series: v.data.series, p_si_no: v.data.si_no, p_status: v.data.status, p_note: v.data.note }, "/sales/invoices", "SI recorded.");
 }
+
+/**
+ * Reprice an order before it's paid: price list (blank = the customer's own) and per-line negotiated price / discount.
+ * Form fields: id, price_list_id, and for each line price:<lineId> (blank = list price) and disc:<lineId>.
+ * The database enforces the rep discount limit and locks prices once a payment is confirmed.
+ */
+export async function repriceOrder(_: FormState, form: FormData): Promise<FormState> {
+  await requirePermission("sales.orders.create");
+  const id = uuid.parse(form.get("id"));
+  const list = String(form.get("price_list_id") ?? "");
+  const priceList = list ? uuid.parse(list) : null;
+  const lines: { line_id: string; unit_price: string | null; discount_pct: number }[] = [];
+  for (const [k, v] of form.entries()) {
+    if (!k.startsWith("price:")) continue;
+    const lineId = uuid.parse(k.slice(6));
+    const raw = String(v ?? "").trim();
+    const price = raw ? parseMoney(raw) : null;
+    if (raw && price == null) return { error: `Check the price "${raw}".` };
+    const disc = Number(String(form.get(`disc:${lineId}`) ?? "").trim() || 0);
+    if (!Number.isFinite(disc) || disc < 0 || disc > 100) return { error: "Discounts must be 0 to 100%." };
+    lines.push({ line_id: lineId, unit_price: price, discount_pct: disc });
+  }
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("reprice_sales_order", { p_order: id, p_price_list: priceList, p_lines: lines });
+  if (error) return fail(error);
+  after(dispatchCustomerMessagesQuietly); // "order updated" email for shop customers
+  revalidatePath(`/sales/orders/${id}`);
+  revalidatePath("/sales");
+  return { message: `Prices updated. New total ₱${Number(data).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}.` };
+}
+
+/** A price list's "% off SRP" (used when a product has no fixed price on the list). */
+export async function savePriceListDiscount(_: FormState, form: FormData): Promise<FormState> {
+  await requirePermission("sales.pricing.manage");
+  const id = uuid.parse(form.get("id"));
+  const pct = Number(String(form.get("discount_pct") ?? "").trim() || 0);
+  if (!Number.isFinite(pct) || pct < 0 || pct > 90) return { error: "Enter a discount from 0 to 90%." };
+  const supabase = await createClient();
+  const { error } = await supabase.from("price_lists").update({ discount_pct: Math.round(pct * 100) / 100 }).eq("id", id).eq("is_retail", false);
+  if (error) return fail(error);
+  revalidatePath("/sales/prices");
+  return { message: pct ? `Saved: ${pct}% off SRP for products without a fixed price.` : "Saved: SRP for products without a fixed price." };
+}
+
+/** How far below the price list sales reps may go on their own (sales head and CEO have no limit). */
+export async function saveRepDiscountLimit(_: FormState, form: FormData): Promise<FormState> {
+  await requirePermission("admin.settings.manage");
+  const pct = Number(String(form.get("rep_max_discount_pct") ?? "").trim());
+  if (!Number.isFinite(pct) || pct < 0 || pct > 100) return { error: "Enter a limit from 0 to 100%." };
+  const supabase = await createClient();
+  const { error } = await supabase.from("app_settings").update({ rep_max_discount_pct: Math.round(pct * 100) / 100 }).eq("id", true);
+  if (error) return fail(error);
+  revalidatePath("/sales/prices");
+  return { message: `Reps can now give up to ${pct}% below the price list.` };
+}

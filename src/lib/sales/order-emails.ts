@@ -3,7 +3,7 @@
  * Every email has a plain-text and an HTML version, the logo (Settings → Branding) and a link to the order page.
  */
 
-export type OrderEmailEvent = "order_placed" | "payment_confirmed" | "ready" | "dispatched" | "delivered" | "cancelled";
+export type OrderEmailEvent = "order_placed" | "order_updated" | "payment_confirmed" | "ready" | "dispatched" | "delivered" | "cancelled";
 
 export interface OrderEmailData {
   number: string;
@@ -50,6 +50,18 @@ function parts(event: OrderEmailEvent, d: OrderEmailData): Parts {
         showItems: true,
         showBank: true,
         cta: "Upload proof of payment",
+      };
+    case "order_updated":
+      return {
+        subject: `Updated total for order ${d.number}: ${peso(balance)}`,
+        heading: "Your order total was updated",
+        intro: [
+          `Hi ${first}, we updated the prices on order ${d.number} (for example, your reseller or agreed price). The new amount to pay is ${peso(balance)}.`,
+          "If you already paid the old amount, no need to do anything: we'll sort out the difference with you.",
+        ],
+        showItems: true,
+        showBank: true,
+        cta: "View your order",
       };
     case "payment_confirmed":
       return {

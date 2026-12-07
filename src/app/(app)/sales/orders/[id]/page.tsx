@@ -5,11 +5,11 @@ import { RecordHistory } from "@/components/record-history";
 import { ApprovalTimeline } from "@/components/shared/approval-timeline";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Card, CardTitle, Field, Input, PageHeader, Select, Table, Td, Th } from "@/components/ui";
-import { can, getAccess, requireUser } from "@/lib/auth";
+import { can, getAccess, getSettings, requireUser } from "@/lib/auth";
 import { formatMoney } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
 import { formatDate } from "@/lib/utils";
-import { addOrderLine, cancelOrder, deleteDraftOrder, fulfilAction, placeOrder, recordPayment, removeOrderLine } from "../../actions";
+import { addOrderLine, cancelOrder, deleteDraftOrder, fulfilAction, placeOrder, recordPayment, removeOrderLine, repriceOrder } from "../../actions";
 import { CHANNEL_LABEL, METHOD_LABEL, SellableDatalist } from "../../parts";
 
 export const metadata = { title: "Sales order" };
@@ -18,8 +18,9 @@ interface Order {
   id: string; number: string; status: string; channel: string; payment_mode: string; terms_days: number; total: string; subtotal: string;
   discount_total: string; paid_amount: string; placed_at: string | null; created_at: string; ready_at: string | null; due_date: string | null;
   cancel_reason: string; courier_note: string; notes: string; customer_id: string; location_id: string; created_by: string | null;
+  price_list_id: string | null; rep_id: string | null;
   ship_to: { recipient?: string; phone?: string; email?: string; line?: string; city?: string; province?: string; zip?: string };
-  customers: { name: string; code: string; mobile: string } | null; locations: { name: string } | null;
+  customers: { name: string; code: string; mobile: string; price_list_id: string | null } | null; locations: { name: string } | null;
 }
 
 export default async function OrderPage({ params }: { params: Promise<{ id: string }> }) {
@@ -27,7 +28,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const me = await requireUser();
   const access = await getAccess();
   const supabase = await createClient();
-  const { data: o } = await supabase.from("sales_orders").select("*, customers(name, code, mobile), locations(name)").eq("id", id).maybeSingle();
+  const { data: o } = await supabase.from("sales_orders").select("*, customers(name, code, mobile, price_list_id), locations(name)").eq("id", id).maybeSingle();
   if (!o) notFound();
   const order = o as unknown as Order;
   const [{ data: lines }, { data: pays }, { data: allocs }, { data: ships }, { data: inv }, { data: pickups }] = await Promise.all([
@@ -38,6 +39,12 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
     supabase.from("billing_invoices").select("id, number, issued_on, due_on, status, total, si_issuances(series, si_no, status)").eq("order_id", id).maybeSingle(),
     supabase.from("locations").select("id, name").eq("is_pickup_point", true).eq("active", true),
   ]);
+  const [{ data: priceLists }, settings] = await Promise.all([
+    supabase.from("price_lists").select("id, code, name, discount_pct, is_retail").eq("active", true).order("is_retail", { ascending: false }).order("name"),
+    getSettings(),
+  ]);
+  const lists = (priceLists as { id: string; code: string; name: string; discount_pct: string; is_retail: boolean }[] | null) ?? [];
+  const repLimit = Number((settings as unknown as { rep_max_discount_pct?: string } | null)?.rep_max_discount_pct ?? 10);
   type Line = { id: string; qty: string; list_price: string; unit_price: string; discount_pct: string; line_total: string; price_source: string; products: { sku: string; name: string; base_unit: string } };
   const ls = (lines as unknown as Line[] | null) ?? [];
   const ps = (pays as { id: string; number: string; method: string; amount: string; reference: string; status: string; paid_on: string; from_customer: boolean; reject_reason: string }[] | null) ?? [];
@@ -52,6 +59,12 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const canPay = can(access, "sales.payments.record") || can(access, "sales.payments.confirm");
   const cancellable = ["draft", "awaiting_payment", "confirmed", "packing", "credit_review"].includes(st) && Number(order.paid_amount) === 0;
   const balance = Math.max(0, Number(order.total) - Number(order.paid_amount));
+  // repricing: before payment is confirmed (the database enforces it and the rep discount limit)
+  const canReprice = ["draft", "credit_review", "awaiting_payment"].includes(st) && !ps.some((p) => p.status === "confirmed") && ls.length > 0
+    && can(access, "sales.orders.create") && (can(access, "sales.view_all") || order.created_by === me.id || order.rep_id === me.id || order.channel === "shop");
+  const isHead = can(access, "sales.orders.discount");
+  const customerList = lists.find((l) => l.id === order.customers?.price_list_id);
+  const listLabel = (l: { name: string; discount_pct: string }) => `${l.name}${Number(l.discount_pct) > 0 ? ` (${Number(l.discount_pct)}% off SRP)` : ""}`;
   const addr = [order.ship_to.line, order.ship_to.city, order.ship_to.province, order.ship_to.zip].filter(Boolean).join(", ");
 
   return (
@@ -113,7 +126,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                   <input type="hidden" name="order_id" value={id} />
                   <Field label="Product" htmlFor="product"><Input id="product" name="product" list="sell-list" required autoComplete="off" placeholder="Type SKU or name" /></Field>
                   <Field label="Qty" htmlFor="qty"><Input id="qty" name="qty" type="number" min={1} step="any" defaultValue={1} required /></Field>
-                  {can(access, "sales.orders.discount") ? (
+                  {can(access, "sales.orders.create") ? (
                     <>
                       <Field label="Price (blank = list)" htmlFor="unit_price"><Input id="unit_price" name="unit_price" inputMode="decimal" /></Field>
                       <Field label="Disc. %" htmlFor="discount_pct"><Input id="discount_pct" name="discount_pct" type="number" min={0} max={100} step="0.01" /></Field>
@@ -125,6 +138,41 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
               </div>
             )}
           </Card>
+
+          {canReprice && (
+            <Card>
+              <details>
+                <summary className="cursor-pointer text-base font-semibold">Change prices (reseller, distributor, corporate or negotiated)</summary>
+                <ActionForm action={repriceOrder} submitLabel="Update prices" className="mt-3 space-y-3">
+                  <input type="hidden" name="id" value={id} />
+                  <Field label="Price list" htmlFor="price_list_id" hint={`The customer's own list is ${customerList ? listLabel(customerList) : "Retail (SRP)"}. A fixed price set for the product on the list wins over the %.`}>
+                    <Select id="price_list_id" name="price_list_id" defaultValue={order.price_list_id ?? ""}>
+                      <option value="">Customer&apos;s own list</option>
+                      {lists.map((l) => <option key={l.id} value={l.id}>{listLabel(l)}</option>)}
+                    </Select>
+                  </Field>
+                  <Table>
+                    <thead><tr><Th>Product</Th><Th className="text-right">List price</Th><Th>Agreed price</Th><Th>Extra disc. %</Th></tr></thead>
+                    <tbody>
+                      {ls.map((l) => (
+                        <tr key={l.id}>
+                          <Td>{l.products.sku}<div className="text-xs text-muted-foreground">{Number(l.qty).toLocaleString("en-PH")} {l.products.base_unit}</div></Td>
+                          <Td className="text-right tabular-nums">{formatMoney(l.list_price)}</Td>
+                          <Td><Input name={`price:${l.id}`} defaultValue={l.price_source === "manual" ? Number(l.unit_price).toFixed(2) : ""} placeholder="List price" inputMode="decimal" className="h-8 w-28" aria-label={`Agreed price for ${l.products.sku}`} /></Td>
+                          <Td><Input name={`disc:${l.id}`} defaultValue={Number(l.discount_pct) || ""} type="number" min={0} max={100} step="0.01" className="h-8 w-20" aria-label={`Discount for ${l.products.sku}`} /></Td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </Table>
+                  <p className="text-xs text-muted-foreground">
+                    Leave the agreed price blank to use the list price.{" "}
+                    {isHead ? "You can give any discount." : `You can go up to ${repLimit}% below the list price; bigger discounts need the sales head.`}
+                    {order.channel === "shop" && st === "awaiting_payment" ? " The customer gets an email with the new total." : ""}
+                  </p>
+                </ActionForm>
+              </details>
+            </Card>
+          )}
 
           {al.length > 0 && (
             <Card>

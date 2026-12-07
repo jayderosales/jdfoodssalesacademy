@@ -222,10 +222,11 @@ describe("pay → pack → ready (stock deducted) → dispatch → deliver", () 
 });
 
 describe("staff orders, discounts, credit", () => {
-  it("reps can't discount; sales head can", async () => {
+  it("reps can discount up to the limit (10%); bigger discounts need the sales head", async () => {
     const c = (await t.as<{ id: string }>(rep, `insert into public.customers (code, name, owner_id) values ('', 'Discount Seeker', $1) returning id`, [rep]))[0].id;
-    await expect(staffOrder(rep, c, [{ product: sauce, qty: 1, disc: 10 }])).rejects.toThrow(/discount/);
-    await expect(staffOrder(rep, c, [{ product: sauce, qty: 1, price: 200 }])).rejects.toThrow(/discount/);
+    await staffOrder(rep, c, [{ product: sauce, qty: 1, disc: 10 }]); // exactly the limit
+    await expect(staffOrder(rep, c, [{ product: sauce, qty: 1, disc: 15 }])).rejects.toThrow(/up to 10% below.*15% off/);
+    await expect(staffOrder(rep, c, [{ product: sauce, qty: 1, price: 200 }])).rejects.toThrow(/ask the sales head/); // ₱200 vs ₱256 = 21.88% off
     const id = await staffOrder(head, c, [{ product: sauce, qty: 2, disc: 10 }]);
     const o = await one<{ subtotal: string; discount_total: string; total: string }>(`select subtotal, discount_total, total from public.sales_orders where id = $1`, [id]);
     expect([num(o.subtotal), num(o.discount_total), num(o.total)]).toEqual([512, 51.2, 460.8]);
@@ -363,5 +364,38 @@ describe("shop: customer emails at each order step", () => {
     const p = (await one<{ id: string }>(`select id from public.payments where order_id = $1`, [id])).id;
     await t.as(acct, `select public.confirm_payment($1)`, [p]);
     expect((await q()).map((m) => m.event)).toEqual(["order_placed", "payment_confirmed"]);
+  });
+});
+
+describe("repricing: price list % off SRP, negotiated prices, before payment", () => {
+  it("applies a reseller list (% off SRP, fixed price wins), reprices unpaid shop orders, and emails the new total", async () => {
+    const reseller = (await one<{ id: string }>(`select id from public.price_lists where code = 'RESELLER'`)).id;
+    await t.db.query(`update public.price_lists set discount_pct = 20 where id = $1`, [reseller]);
+    const r = (await t.asAnon<{ r: { number: string } }>(`select public.place_shop_order($1) r`, [
+      JSON.stringify({ name: "Reseller Buyer", mobile: "09185558888", email: "reseller@example.com", address: { line: "2 Rizal St", city: "Cebu" }, lines: [{ sku: "P1-1L", qty: 2 }] }),
+    ]))[0].r;
+    const o = await one<{ id: string; total: string }>(`select id, total from public.sales_orders where number = $1`, [r.number]);
+    expect(num(o.total)).toBe(512); // guest: SRP 256 × 2
+    const line = (await one<{ id: string }>(`select id from public.sales_order_lines where order_id = $1`, [o.id])).id;
+
+    // a rep applies the reseller list: 20% off SRP → 204.80 each
+    expect(num((await t.as<{ t: string }>(rep, `select public.reprice_sales_order($1, $2) t`, [o.id, reseller]))[0].t)).toBe(409.6);
+    // on top of the list, up to 10% more is fine for a rep; more needs the sales head
+    expect(num((await t.as<{ t: string }>(rep, `select public.reprice_sales_order($1, $2, $3) t`, [o.id, reseller, JSON.stringify([{ line_id: line, discount_pct: 10 }])]))[0].t)).toBe(368.64);
+    await expect(t.as(rep, `select public.reprice_sales_order($1, $2, $3)`, [o.id, reseller, JSON.stringify([{ line_id: line, unit_price: 150 }])])).rejects.toThrow(/ask the sales head/);
+    expect(num((await t.as<{ t: string }>(head, `select public.reprice_sales_order($1, $2, $3) t`, [o.id, reseller, JSON.stringify([{ line_id: line, unit_price: 150 }])]))[0].t)).toBe(300);
+    // a fixed price on the list beats the %
+    await t.db.query(`insert into public.price_list_items (price_list_id, product_id, price) values ($1, $2, 190)`, [reseller, sauce]);
+    expect(num((await t.as<{ t: string }>(rep, `select public.reprice_sales_order($1, $2) t`, [o.id, reseller]))[0].t)).toBe(380);
+    // each repricing that changes the total emails the customer
+    expect((await t.db.query(`select 1 from public.customer_messages where order_id = $1 and event = 'order_updated'`, [o.id])).rows.length).toBe(4);
+
+    // once paid and confirmed, prices are locked
+    await t.asAnon(`select public.submit_shop_payment($1, '09185558888', 'gcash', 'GC-RESELL-1', 380)`, [r.number]);
+    const p = (await one<{ id: string }>(`select id from public.payments where order_id = $1`, [o.id])).id;
+    await t.as(acct, `select public.confirm_payment($1)`, [p]);
+    await expect(t.as(head, `select public.reprice_sales_order($1, null)`, [o.id])).rejects.toThrow(/before the order is paid|confirmed payment/);
+    // warehouse staff can't reprice at all
+    await expect(t.as(wh, `select public.reprice_sales_order($1, null)`, [o.id])).rejects.toThrow(/can't change prices/);
   });
 });

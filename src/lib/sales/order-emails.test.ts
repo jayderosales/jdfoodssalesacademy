@@ -36,6 +36,9 @@ describe("order emails", () => {
     expect(renderOrderEmail("ready", base).text).toContain("Pickup address: Plaridel FG warehouse");
     expect(renderOrderEmail("cancelled", { ...base, cancelReason: "Not paid within 48 hours" }).text).toContain("cancelled: Not paid within 48 hours");
     expect(renderOrderEmail("delivered", base).html).toContain("Delivered. Enjoy!");
+    const up = renderOrderEmail("order_updated", { ...base, total: "980.00" });
+    expect(up.subject).toBe("Updated total for order SO-2026-00042: ₱980.00");
+    expect(up.text).toContain("Account number: 002610027479");
   });
 
   it("falls back to the company name when there is no logo, and asks only for the balance", () => {

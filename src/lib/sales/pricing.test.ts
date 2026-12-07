@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addToCart, cartTotalCentavos, lineTotalCentavos, normalizePhMobile, resolvePrice } from "./pricing";
+import { addToCart, cartTotalCentavos, lineTotalCentavos, normalizePhMobile, pctBelowList, resolvePrice } from "./pricing";
 
 const base = {
   customerPrices: [],
@@ -63,5 +63,19 @@ describe("normalizePhMobile", () => {
     expect(normalizePhMobile("0917 123 4567")).toBe("09171234567");
     expect(normalizePhMobile("+63 917-123-4567")).toBe("+639171234567");
     expect(normalizePhMobile("12345")).toBeNull();
+  });
+});
+
+describe("price list % off SRP and the rep discount limit", () => {
+  it("uses the list's % off SRP when the product has no fixed price on the list; a fixed price still wins", () => {
+    expect(resolvePrice({ ...base, listItems: [], listDiscountPct: 15 }, 1, "2026-11-26")).toEqual({ priceCentavos: 21760n, source: "DISTRIBUTOR" }); // 256 × 0.85
+    expect(resolvePrice({ ...base, listDiscountPct: 15 }, 5, "2026-11-26").priceCentavos).toBe(20000n);
+    expect(resolvePrice({ ...base, listCode: null, listItems: [], listDiscountPct: 15 }, 1, "2026-11-26").source).toBe("SRP");
+  });
+  it("measures how far below the list a line is", () => {
+    expect(pctBelowList(10000n, 10000n, 10)).toBe(10);
+    expect(pctBelowList(10000n, 9000n, 0)).toBe(10);
+    expect(pctBelowList(10000n, 9500n, 5)).toBe(9.75);
+    expect(pctBelowList(10000n, 12000n, 0)).toBe(0);
   });
 });
