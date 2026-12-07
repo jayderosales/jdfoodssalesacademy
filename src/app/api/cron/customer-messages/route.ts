@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { dispatchCustomerMessages } from "@/lib/customer-messages";
 import { dispatchLeadCampaigns } from "@/lib/lead-campaigns";
+import { dispatchNotificationEmails } from "@/lib/notification-emails";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -14,5 +15,6 @@ export async function GET(req: NextRequest) {
   if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const r = await dispatchCustomerMessages(100);
   const blasts = await dispatchLeadCampaigns(30_000); // email blasts left over
-  return NextResponse.json({ ...r, blasts });
+  const staff = await dispatchNotificationEmails(100); // staff notification emails left over
+  return NextResponse.json({ ...r, blasts, staff });
 }

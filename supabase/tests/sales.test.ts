@@ -424,3 +424,37 @@ describe("staff: proof photo on a recorded payment", () => {
     await expect(t.as(acct, `select public.attach_payment_proof($1, $2)`, [p, `staff/${p}/y.jpg`])).rejects.toThrow(/waiting to be confirmed/);
   });
 });
+
+describe("executive order alerts", () => {
+  it("every placed order alerts the executives, queued for email; the sender claims and finishes it", async () => {
+    await t.db.query(`insert into public.app_settings (id, email_enabled) values (true, true) on conflict (id) do update set email_enabled = true`); // live: the migration switches it on
+    const r = (await shopOrder("09175550001", [{ sku: "P1-1L", qty: 1 }], "Exec Alert"))[0].r;
+    const n = await one<{ id: string; email_status: string; title: string; href: string }>(
+      `select id, email_status, payload->>'title' title, href from public.notifications where user_id = $1 and type = 'sales.order_received' and payload->>'title' like $2`,
+      [ceo, `%${r.number}%`],
+    );
+    expect(n).toMatchObject({ email_status: "pending" });
+    expect(n.href).toMatch(/^\/sales\/orders\//);
+    // the sales rep isn't an executive
+    expect((await one<{ c: number }>(`select count(*)::int c from public.notifications where user_id = $1 and type = 'sales.order_received'`, [rep])).c).toBe(0);
+    const claimed = (await t.db.query<{ id: string; email: string }>(`select * from public.claim_notification_emails(100)`)).rows;
+    expect(claimed.find((x) => x.id === n.id)?.email).toBe("ceo@x.ph");
+    await t.db.query(`select public.finish_notification_email($1, true, '')`, [n.id]);
+    expect((await one<{ email_status: string }>(`select email_status from public.notifications where id = $1`, [n.id])).email_status).toBe("sent");
+    await expect(t.as(ceo, `select * from public.claim_notification_emails(10)`)).rejects.toThrow();
+  });
+});
+
+describe("customer emails for staff orders", () => {
+  it("a phone order emails the customer on file; a credit order gets 'order confirmed'", async () => {
+    const c = (await t.as<{ id: string }>(head, `insert into public.customers (code, name, type, email) values ('', 'Email Buyer', 'regular', 'buyer@x.ph') returning id`))[0].id;
+    const prepaid = await staffOrder(head, c, [{ product: sauce, qty: 1 }]);
+    await t.as(head, `select public.place_sales_order($1)`, [prepaid]);
+    expect((await t.db.query<{ event: string; to_address: string }>(`select event, to_address from public.customer_messages where order_id = $1`, [prepaid])).rows)
+      .toEqual([{ event: "order_placed", to_address: "buyer@x.ph" }]);
+    await t.db.query(`update public.customers set credit_limit = 100000, payment_terms_days = 30 where id = $1`, [c]);
+    const credit = await staffOrder(head, c, [{ product: sauce, qty: 1 }], "terms");
+    await t.as(head, `select public.place_sales_order($1)`, [credit]);
+    expect((await t.db.query<{ event: string }>(`select event from public.customer_messages where order_id = $1`, [credit])).rows.map((r) => r.event)).toEqual(["order_confirmed"]);
+  });
+});

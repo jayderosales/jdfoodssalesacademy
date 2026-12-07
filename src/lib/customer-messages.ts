@@ -1,6 +1,7 @@
 import "server-only";
 import { logoUrlFor } from "@/lib/branding";
 import { sendEmail } from "@/lib/email";
+import { dispatchNotificationEmails } from "@/lib/notification-emails";
 import { renderOrderEmail, type OrderEmailEvent } from "@/lib/sales/order-emails";
 import { createAdminClient, serviceKeyMissing } from "@/lib/supabase/server";
 
@@ -75,11 +76,17 @@ export async function dispatchCustomerMessages(limit = 20): Promise<{ sent: numb
   return { sent, failed };
 }
 
-/** Fire-and-forget wrapper for after(): never throws. */
+/** Fire-and-forget wrapper for after(): customer emails, then staff notification emails (e.g. new orders to the
+ * executives). Never throws. */
 export async function dispatchCustomerMessagesQuietly() {
   try {
     await dispatchCustomerMessages();
   } catch (e) {
     console.error("dispatchCustomerMessages", e);
+  }
+  try {
+    await dispatchNotificationEmails();
+  } catch (e) {
+    console.error("dispatchNotificationEmails", e);
   }
 }

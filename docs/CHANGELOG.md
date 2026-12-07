@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-07 — New orders alert the executives by email
+- **Every placed order** (online shop or staff, prepaid or credit) now notifies the **CEO, COO, CFO and CMO** in the app bell and by **email**: "New order SO-…: ₱total", with the customer, the channel and a link to the order. Before this, only the sales head and operations manager were told, in the app only.
+- Which roles count as executives is a setting (`app_settings.executive_roles`). Each person can still switch the email off under Notifications.
+- **Staff notification emails now actually send.** Any rule marked "Also email" (e.g. customer payments to check) goes out through Resend, right after the action and in the daily cron. Each email is retried up to 3 times and skipped after 3 days. Company email delivery is switched on.
+- **Customers get emails for staff-entered orders too** (phone, field, walk-in), not only online-shop orders. The email goes to the order's email or the customer's email on file. Credit orders get an "order confirmed" email.
+- 344 tests. Migrations 20261211000004 and 20261211000005 applied to Supabase.
+
 ## 2026-12-07 — Email blasts to leads
 - **Leads → Email blast**: write one email and send it to **all leads with an email address**, or only to leads in chosen **stages** (New, Contacted, Qualified, Proposal, Negotiation, Won, Lost). It shows how many leads it will reach before you send.
 - `{{name}}` and `{{business}}` personalise each email. Each email carries the logo and an **unsubscribe link**. Unsubscribed addresses are never emailed again, and each address gets only one email per blast, even if several leads share it.
