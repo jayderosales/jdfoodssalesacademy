@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-18 — CEO reports: cost of goods sold, with Excel download
+- **CEO reports → Cost of goods sold** (new menu item; also a "Cost of goods sold this month" tile on the overview): COGS, sales, gross profit and margin for this month, last month, the last 30 days, the year to date or any dates; a **by product** table with totals; and the cost-of-sales accounts from the books beside it.
+- **⬇ Download Excel**: the same figures as a spreadsheet (by product with live formulas and totals, plus a Books sheet).
+- COGS comes from the stock ledger: each sale is costed at the average cost on the day the order was released; customer returns put the cost back. Products sold with no cost on record are flagged. New function `ceo_cogs(from, to)` (CEO only), migration 20261218000003 applied to Supabase.
+- 354 tests.
+
 ## 2026-12-18 — Inventory value at cost and SRP (Costs & prices, CEO reports)
 - **Costs & prices** shows each product's **value at cost** and **value at SRP** (on hand × saved cost / SRP) and the **total** at the top and bottom, for all products or the filtered brand/category. Totals are added up exactly in centavos.
 - **CEO reports → Inventory on hand (live)**: inventory value at cost, at SRP, potential gross profit, and a **by warehouse** table. It counts products with stock but no cost or SRP so gaps are visible. New function `ceo_inventory_value()` (CEO only), migration 20261218000002 applied to Supabase.

@@ -32,10 +32,11 @@ export default async function CeoOverview() {
       <TestBooksNote live={s.ledger.books_live} />
 
       <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Sales and profit</h2>
-      <div className="mb-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mb-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <Tile label="Sales today" value={peso(s.sales.today)} sub={`${s.sales.orders_today} orders · yesterday ${pesoShort(n(s.sales.yesterday))}`} href="/ceo/sales" />
         <Tile label="Sales this month" value={peso(s.sales.mtd)} sub={<Delta now={n(s.sales.mtd)} before={n(s.sales.last_month_same_days)} label="same days last month" />} href="/ceo/sales" />
         <Tile label="Sales this year" value={peso(s.sales.ytd)} sub={`${s.sales.orders_ytd} orders`} href="/ceo/sales?range=ytd" />
+        <Tile label="Cost of goods sold this month" value={peso(s.ledger.cost_of_sales)} sub="From the books · by product and Excel download" href="/ceo/cogs" />
         <Tile label="Gross profit this month" value={peso(gp)} sub={revenue ? `${Math.round((gp / revenue) * 100)}% margin on ${pesoShort(revenue)} net sales` : "From the accounting books"} href="/accounting/reports?r=pl" />
       </div>
       <Card className="mb-5">

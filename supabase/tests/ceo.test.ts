@@ -87,6 +87,19 @@ describe("CEO reports", () => {
     expect(Number(v.locations[0].srp)).toBe(1904);
   });
 
+  it("reports cost of goods sold by product from the stock ledger", async () => {
+    await expect(t.as(ops, `select * from public.ceo_cogs(current_date - 30, current_date)`)).rejects.toThrow(/Only the CEO/);
+    await expect(t.as(ceo, `select * from public.ceo_cogs(current_date, current_date - 1)`)).rejects.toThrow(/valid date range/);
+    const rows = await t.as<{ sku: string; qty_sold: string; sales: string; cogs: string; no_cost: boolean }>(ceo, `select * from public.ceo_cogs(current_date - 30, current_date + 1)`);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].sku).toBe("C1-1L");
+    expect(Number(rows[0].qty_sold)).toBe(3);
+    expect(Number(rows[0].sales)).toBe(336);
+    expect(Number(rows[0].cogs)).toBe(150); // 3 × ₱50 average cost
+    expect(rows[0].no_cost).toBe(false);
+    expect(await t.as(ceo, `select * from public.ceo_cogs(current_date - 400, current_date - 300)`)).toHaveLength(0);
+  });
+
   it("the daily summary goes to the CEO only", async () => {
     const n = (await one<{ n: number }>(`select public.send_ceo_daily_digest() n`)).n;
     expect(n).toBe(1);
