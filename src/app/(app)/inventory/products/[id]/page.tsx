@@ -171,7 +171,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
       )}
       {tab === "stock" && (
         <Card>
-          <CardTitle>Stock by location and batch · {qty(totalQty)} {p.base_unit}</CardTitle>
+          <CardTitle>Stock by location and batch · {qty(totalQty)}</CardTitle>
           {stockRows.length === 0 ? (
             <p className="text-sm text-muted-foreground">No stock on hand.</p>
           ) : (

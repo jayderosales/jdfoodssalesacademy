@@ -67,7 +67,7 @@ export default async function AdjustmentPage({ params, searchParams }: { params:
                     <tr key={l.id}>
                       <Td>{l.products?.sku}<div className="text-xs text-muted-foreground">{l.products?.name}</div></Td>
                       <Td className="font-mono text-xs">{l.batches?.lot_no}</Td>
-                      <Td className={`text-right tabular-nums ${Number(l.qty) < 0 ? "text-danger" : "text-success"}`}>{Number(l.qty) > 0 ? "+" : ""}{qtyFmt(l.qty)} {l.products?.base_unit}</Td>
+                      <Td className={`text-right tabular-nums ${Number(l.qty) < 0 ? "text-danger" : "text-success"}`}>{Number(l.qty) > 0 ? "+" : ""}{qtyFmt(l.qty)}</Td>
                       <Td className="text-sm">{l.reason || "—"}</Td>
                       {editable && (
                         <Td>

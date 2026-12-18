@@ -57,7 +57,7 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
                 {rows.map((l) => (
                   <tr key={l.id}>
                     <Td>{l.products?.sku}<div className="text-xs text-muted-foreground">{l.products?.name}</div></Td>
-                    <Td className="text-right tabular-nums">{qtyFmt(l.qty)} {l.unit_code}</Td>
+                    <Td className="text-right tabular-nums">{qtyFmt(l.qty)}{l.unit_code !== l.products?.base_unit ? ` ${l.unit_code}` : ""}</Td>
                     <Td className="font-mono text-xs">{l.lot_no || "—"}</Td>
                     <Td>{formatDate(l.mfg_date)}</Td>
                     <Td>{formatDate(l.expiry_date)}</Td>

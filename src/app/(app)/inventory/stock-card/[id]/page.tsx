@@ -49,7 +49,7 @@ export default async function StockCardPage({ params, searchParams }: { params: 
     <>
       <PageHeader
         title={`Stock card · ${p.sku}`}
-        description={`${p.name}. Every movement, newest first. Balance in ${p.base_unit}.`}
+        description={`${p.name}. Every movement, newest first.`}
         actions={<Link href={`/inventory/products/${p.id}`} className="text-sm text-brand underline">Product</Link>}
       />
       <Card>

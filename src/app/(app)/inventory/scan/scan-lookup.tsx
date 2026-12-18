@@ -39,7 +39,7 @@ export function ScanLookup() {
         <Card>
           <p className="text-lg font-bold">{res.product.sku}</p>
           <p className="mb-1">{res.product.name}</p>
-          <p className="mb-3 text-sm text-muted-foreground">SRP {formatMoney(res.product.srp)} · {total.toLocaleString("en-PH")} {res.product.base_unit} on hand</p>
+          <p className="mb-3 text-sm text-muted-foreground">SRP {formatMoney(res.product.srp)} · {total.toLocaleString("en-PH")} on hand</p>
           {res.stock?.length ? (
             <ul className="divide-y text-sm">
               {res.stock.map((s, i) => (

@@ -83,7 +83,7 @@ export default async function TransferPage({ params, searchParams }: { params: P
                       <Td>{l.products?.sku}<div className="text-xs text-muted-foreground">{l.products?.name}</div></Td>
                       <Td className="font-mono text-xs">{l.batches?.lot_no}</Td>
                       <Td>{formatDate(l.batches?.expiry_date)}</Td>
-                      <Td className="text-right tabular-nums">{qtyFmt(l.qty)} {l.products?.base_unit}</Td>
+                      <Td className="text-right tabular-nums">{qtyFmt(l.qty)}</Td>
                       <Td className="text-right tabular-nums">{l.received_qty != null ? qtyFmt(l.received_qty) : "—"}</Td>
                       {draft && (
                         <Td>
