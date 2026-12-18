@@ -3,7 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Alert, Button, Card, Field, Input } from "@/components/ui";
-import { parseMoney } from "@/lib/money";
+import { formatMoney, parseMoney } from "@/lib/money";
 import { savePriceSheet } from "../products/actions";
 
 export interface SheetRow {
@@ -15,13 +15,16 @@ export interface SheetRow {
   cost: string | null;
   onHand: number;
   stocked: boolean;
+  costValue: string; // on hand × saved cost
+  srpValue: string; // on hand × saved SRP
 }
+export interface SheetTotals { cost: string; srp: string; filtered: boolean }
 
 const fmtCost = (c: string | null) => (c == null ? "" : String(Number(c)));
 const validCost = (v: string) => v === "" || /^\d+(\.\d{1,6})?$/.test(v.replace(/[₱,\s]/g, ""));
 
 /** Spreadsheet-style editing: type in the cells, then Save. Changed cells are highlighted. */
-export function PriceSheet({ rows, canPrice, canCost, seeCost }: { rows: SheetRow[]; canPrice: boolean; canCost: boolean; seeCost: boolean }) {
+export function PriceSheet({ rows, totals, canPrice, canCost, seeCost }: { rows: SheetRow[]; totals: SheetTotals; canPrice: boolean; canCost: boolean; seeCost: boolean }) {
   const router = useRouter();
   const [srp, setSrp] = useState<Record<string, string>>({});
   const [cost, setCost] = useState<Record<string, string>>({});
@@ -57,8 +60,21 @@ export function PriceSheet({ rows, canPrice, canCost, seeCost }: { rows: SheetRo
     });
   }
 
+  const scope = totals.filtered ? `these ${rows.length} products` : "all products";
   return (
     <Card>
+      <div className="mb-4 grid gap-3 sm:grid-cols-2">
+        {seeCost && (
+          <div className="rounded-lg border p-3">
+            <p className="text-xs uppercase text-muted-foreground">Inventory value at cost ({scope})</p>
+            <p className="text-2xl font-bold tabular-nums">{formatMoney(totals.cost)}</p>
+          </div>
+        )}
+        <div className="rounded-lg border p-3">
+          <p className="text-xs uppercase text-muted-foreground">Inventory value at SRP ({scope})</p>
+          <p className="text-2xl font-bold tabular-nums">{formatMoney(totals.srp)}</p>
+        </div>
+      </div>
       <div className="mb-3 flex flex-wrap items-end gap-3">
         <Button onClick={save} disabled={pending || changes.length === 0 || invalid || (needsReason && reason.trim().length < 3)}>
           {pending ? "Saving…" : `Save ${changes.length || ""} change${changes.length === 1 ? "" : "s"}`}
@@ -72,7 +88,7 @@ export function PriceSheet({ rows, canPrice, canCost, seeCost }: { rows: SheetRo
       </div>
       {msg && <div className="mb-3"><Alert tone={msg.tone}>{msg.text}</Alert></div>}
       <div className="-mx-4 overflow-x-auto sm:mx-0">
-        <table className="w-full min-w-[720px] text-sm">
+        <table className="w-full min-w-[960px] text-sm">
           <thead>
             <tr className="border-b text-left text-xs uppercase text-muted-foreground">
               <th className="px-2 py-2">SKU</th>
@@ -81,6 +97,8 @@ export function PriceSheet({ rows, canPrice, canCost, seeCost }: { rows: SheetRo
               <th className="px-2 py-2 text-right">SRP (₱)</th>
               {seeCost && <th className="px-2 py-2 text-right">Cost per unit (₱)</th>}
               {seeCost && <th className="px-2 py-2 text-right">Margin</th>}
+              {seeCost && <th className="px-2 py-2 text-right">Value at cost</th>}
+              <th className="px-2 py-2 text-right">Value at SRP</th>
             </tr>
           </thead>
           <tbody>
@@ -127,15 +145,26 @@ export function PriceSheet({ rows, canPrice, canCost, seeCost }: { rows: SheetRo
                   {seeCost && (
                     <td className={`px-2 py-1 text-right tabular-nums ${margin != null && margin < 20 ? "text-danger" : ""}`}>{margin != null ? `${margin}%` : "—"}</td>
                   )}
+                  {seeCost && <td className="px-2 py-1 text-right tabular-nums">{r.onHand > 0 ? formatMoney(r.costValue) : "—"}</td>}
+                  <td className="px-2 py-1 text-right tabular-nums">{r.onHand > 0 ? formatMoney(r.srpValue) : "—"}</td>
                 </tr>
               );
             })}
           </tbody>
+          {rows.length > 0 && (
+            <tfoot>
+              <tr className="border-t-2 font-bold">
+                <td className="px-2 py-2" colSpan={seeCost ? 6 : 4}>Total ({scope})</td>
+                {seeCost && <td className="px-2 py-2 text-right tabular-nums">{formatMoney(totals.cost)}</td>}
+                <td className="px-2 py-2 text-right tabular-nums">{formatMoney(totals.srp)}</td>
+              </tr>
+            </tfoot>
+          )}
         </table>
       </div>
       {rows.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">No products match.</p>}
       <p className="mt-3 text-xs text-muted-foreground">
-        Cost is per unit shown in the On hand column (e.g. per bottle). For items with stock, a new cost revalues the stock and is logged with your reason. Margins under 20% are shown in red.
+        Cost is per unit shown in the On hand column (e.g. per bottle). For items with stock, a new cost revalues the stock and is logged with your reason. Margins under 20% are shown in red. Values are on hand × the saved cost or SRP (all locations, including stock on QA hold) and update after you save.
       </p>
     </Card>
   );

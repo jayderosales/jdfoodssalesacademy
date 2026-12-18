@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatMoney, fromCentavos, parseMoney, toCentavos } from "./money";
+import { formatMoney, fromCentavos, parseMoney, toCentavos, valueCentavos } from "./money";
 
 describe("parseMoney", () => {
   it("accepts common ways people type amounts", () => {
@@ -26,5 +26,20 @@ describe("formatMoney", () => {
     expect(formatMoney("1234567.5")).toBe("₱1,234,567.50");
     expect(formatMoney(50000)).toBe("₱50,000.00");
     expect(formatMoney(null)).toBe("—");
+  });
+});
+
+describe("valueCentavos", () => {
+  it("multiplies quantity by unit price exactly, rounding half-up to centavos", () => {
+    expect(valueCentavos("99", "100")).toBe(990000n);
+    expect(valueCentavos("3", "0.1")).toBe(30n); // 0.30, no 0.30000000000000004
+    expect(valueCentavos("2.5000", "33.333333")).toBe(8333n); // 83.3333325 → 83.33
+    expect(valueCentavos("1", "0.005")).toBe(1n); // half-up
+    expect(valueCentavos(12, "150.00")).toBe(180000n);
+  });
+  it("treats missing or invalid values as zero", () => {
+    expect(valueCentavos("5", null)).toBe(0n);
+    expect(valueCentavos(null, "10")).toBe(0n);
+    expect(valueCentavos("-1", "10")).toBe(0n);
   });
 });

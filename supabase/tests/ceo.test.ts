@@ -75,6 +75,18 @@ describe("CEO reports", () => {
     expect((await t.as(rep, `select id from public.sales_targets`)).length).toBe(1); // a rep sees their own target only
   });
 
+  it("values the inventory on hand at cost and at SRP, in total and per location", async () => {
+    await expect(t.as(ops, `select public.ceo_inventory_value()`)).rejects.toThrow(/Only the CEO/);
+    const v = (await t.as<{ v: { cost: number; srp: number; products: number; no_cost: number; no_srp: number; locations: { location_id: string; cost: number; srp: number }[] } }>(ceo, `select public.ceo_inventory_value() v`))[0].v;
+    expect(Number(v.cost)).toBe(17 * 50); // 20 received − 3 sold
+    expect(Number(v.srp)).toBe(17 * 112);
+    expect(v.products).toBe(1);
+    expect(v.no_cost + v.no_srp).toBe(0);
+    expect(v.locations).toHaveLength(1);
+    expect(v.locations[0]).toMatchObject({ location_id: fg });
+    expect(Number(v.locations[0].srp)).toBe(1904);
+  });
+
   it("the daily summary goes to the CEO only", async () => {
     const n = (await one<{ n: number }>(`select public.send_ceo_daily_digest() n`)).n;
     expect(n).toBe(1);

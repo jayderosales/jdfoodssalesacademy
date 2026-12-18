@@ -1,5 +1,6 @@
 import { Button, Card, Input, PageHeader, Select } from "@/components/ui";
 import { can, getAccess, requirePermission } from "@/lib/auth";
+import { fromCentavos, valueCentavos } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
 import { catalogOptions } from "../options";
 import { PriceSheet, type SheetRow } from "./price-sheet";
@@ -28,19 +29,37 @@ export default async function PricesPage({ searchParams }: { searchParams: Promi
     ids.length ? supabase.from("stock_balances").select("product_id, on_hand").in("product_id", ids).gt("on_hand", 0) : Promise.resolve({ data: [] }),
   ]);
   const costBy = new Map(((costs as { product_id: string; avg_cost: string }[] | null) ?? []).map((c) => [c.product_id, c.avg_cost]));
-  const stockBy = new Map<string, number>();
-  for (const s of (stock as { product_id: string; on_hand: string }[] | null) ?? []) stockBy.set(s.product_id, (stockBy.get(s.product_id) ?? 0) + Number(s.on_hand));
+  // on hand per product, summed exactly (numeric(18,4) → ten-thousandths)
+  const stockBy = new Map<string, bigint>();
+  for (const s of (stock as { product_id: string; on_hand: string }[] | null) ?? []) {
+    const [w, f = ""] = String(s.on_hand).split(".");
+    stockBy.set(s.product_id, (stockBy.get(s.product_id) ?? 0n) + BigInt(w + f.padEnd(4, "0").slice(0, 4)));
+  }
+  const qtyStr = (q: bigint) => `${q / 10000n}.${(q % 10000n).toString().padStart(4, "0")}`;
+  let totalCost = 0n;
+  let totalSrp = 0n;
 
-  const rows: SheetRow[] = products.map((p) => ({
-    id: p.id,
-    sku: p.sku,
-    name: p.name,
-    unit: p.base_unit,
-    srp: p.srp,
-    cost: costBy.get(p.id) ?? null,
-    onHand: stockBy.get(p.id) ?? 0,
-    stocked: !["service", "bundle"].includes(p.item_type),
-  }));
+  const rows: SheetRow[] = products.map((p) => {
+    const q = qtyStr(stockBy.get(p.id) ?? 0n);
+    const cost = costBy.get(p.id) ?? null;
+    const costValue = valueCentavos(q, cost);
+    const srpValue = valueCentavos(q, p.srp);
+    totalCost += costValue;
+    totalSrp += srpValue;
+    return {
+      id: p.id,
+      sku: p.sku,
+      name: p.name,
+      unit: p.base_unit,
+      srp: p.srp,
+      cost,
+      onHand: Number(q),
+      stocked: !["service", "bundle"].includes(p.item_type),
+      costValue: fromCentavos(costValue),
+      srpValue: fromCentavos(srpValue),
+    };
+  });
+  const totals = { cost: fromCentavos(totalCost), srp: fromCentavos(totalSrp), filtered: Boolean(q || brand || category) };
 
   return (
     <>
@@ -60,7 +79,7 @@ export default async function PricesPage({ searchParams }: { searchParams: Promi
           <span className="text-xs text-muted-foreground">{rows.length} products{rows.length === 500 ? " (first 500; filter to see more)" : ""}</span>
         </form>
       </Card>
-      <PriceSheet rows={rows} canPrice={can(access, "inventory.products.manage")} canCost={can(access, "inventory.cost.manage")} seeCost={seeCost} />
+      <PriceSheet rows={rows} totals={totals} canPrice={can(access, "inventory.products.manage")} canCost={can(access, "inventory.cost.manage")} seeCost={seeCost} />
     </>
   );
 }

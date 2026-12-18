@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-18 — Inventory value at cost and SRP (Costs & prices, CEO reports)
+- **Costs & prices** shows each product's **value at cost** and **value at SRP** (on hand × saved cost / SRP) and the **total** at the top and bottom, for all products or the filtered brand/category. Totals are added up exactly in centavos.
+- **CEO reports → Inventory on hand (live)**: inventory value at cost, at SRP, potential gross profit, and a **by warehouse** table. It counts products with stock but no cost or SRP so gaps are visible. New function `ceo_inventory_value()` (CEO only), migration 20261218000002 applied to Supabase.
+- 353 tests.
+
 ## 2026-12-18 — Package-size units: gallon, liter, 500ml, 350ml, 60ml
 - New units **gallon, liter, 500ml, 350ml and 60ml**. Each sauce size is its own product counted in bottles, so these units are linked one-to-one to the matching bottle products (49 gallon, 57 liter, 48 × 500 ml, 18 × 350 ml; no 60 ml products yet). Entering "gallon" for P1-GAL on a production report, receipt or count now works and counts as 1 bottle.
 - Unit codes may now contain numbers (e.g. 500ml). Migration 20261218000001 applied to Supabase.
