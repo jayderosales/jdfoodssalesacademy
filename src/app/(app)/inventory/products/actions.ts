@@ -25,7 +25,7 @@ const productSchema = z.object({
   category_id: optionalUuid,
   new_category: z.string().trim().max(80).optional(),
   item_type: z.enum(["finished_good", "raw_material", "packaging", "merchandise", "service", "bundle"]),
-  base_unit: z.string().regex(/^[a-z]{1,12}$/),
+  base_unit: z.string().regex(/^[a-z0-9]{1,12}$/),
   size_label: z.string().trim().max(60).default(""),
   shelf_life_days: optionalInt(3650),
   storage_condition: z.enum(["ambient", "chilled", "frozen"]),
@@ -98,7 +98,7 @@ export async function setCost(_: FormState, form: FormData): Promise<FormState> 
 export async function addUnit(_: FormState, form: FormData): Promise<FormState> {
   await requirePermission("inventory.products.manage");
   const v = z
-    .object({ product_id: z.string().uuid(), unit_code: z.string().regex(/^[a-z]{1,12}$/), factor: z.coerce.number().positive("How many base units are in it?").max(100000) })
+    .object({ product_id: z.string().uuid(), unit_code: z.string().regex(/^[a-z0-9]{1,12}$/), factor: z.coerce.number().positive("How many base units are in it?").max(100000) })
     .safeParse(Object.fromEntries(form));
   if (!v.success) return { error: v.error.issues[0].message };
   const supabase = await createClient();
@@ -121,7 +121,7 @@ export async function removeUnit(_: FormState, form: FormData): Promise<FormStat
 export async function addBarcode(_: FormState, form: FormData): Promise<FormState> {
   await requirePermission("inventory.products.manage");
   const v = z
-    .object({ product_id: z.string().uuid(), barcode: z.string().trim().regex(/^[0-9A-Za-z-]{4,40}$/, "Barcode: 4–40 letters or numbers."), unit_code: z.string().regex(/^[a-z]{1,12}$/) })
+    .object({ product_id: z.string().uuid(), barcode: z.string().trim().regex(/^[0-9A-Za-z-]{4,40}$/, "Barcode: 4–40 letters or numbers."), unit_code: z.string().regex(/^[a-z0-9]{1,12}$/) })
     .safeParse(Object.fromEntries(form));
   if (!v.success) return { error: v.error.issues[0].message };
   const supabase = await createClient();

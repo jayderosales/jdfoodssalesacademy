@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-18 — Package-size units: gallon, liter, 500ml, 350ml, 60ml
+- New units **gallon, liter, 500ml, 350ml and 60ml**. Each sauce size is its own product counted in bottles, so these units are linked one-to-one to the matching bottle products (49 gallon, 57 liter, 48 × 500 ml, 18 × 350 ml; no 60 ml products yet). Entering "gallon" for P1-GAL on a production report, receipt or count now works and counts as 1 bottle.
+- Unit codes may now contain numbers (e.g. 500ml). Migration 20261218000001 applied to Supabase.
+
 ## 2026-12-08 — Add bank and e-wallet accounts from Cash and banks
 - **Accounting → Cash and banks → + Add a bank or e-wallet account** (finance head / anyone allowed to manage the chart of accounts): type (bank, e-wallet or cash fund), name, optional last 4 digits and a note. It creates a ledger account under Assets with the next free code (1070, 1080, 1090, then 1061–1099), so it shows at once in Cash and banks, statement import, supplier payments, expenses and payment-method mapping.
 - Only the last 4 digits are stored (bank details are a restricted data class). Opening balances are entered as a journal entry.

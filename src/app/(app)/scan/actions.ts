@@ -111,7 +111,7 @@ export async function scanCreateReceipt(_: FormState, form: FormData): Promise<F
     const p = await resolveProduct(supabase, l.product);
     if (!p) return { error: `Line ${i + 1}: choose the product from the list.` };
     if (!(Number(l.qty) > 0)) return { error: `Line ${i + 1}: enter the quantity.` };
-    resolved.push({ product_id: p.id, unit_code: /^[a-z]{1,12}$/.test(l.unit_code) ? l.unit_code : p.base_unit, qty: Number(l.qty), lot_no: l.lot_no.slice(0, 60), expiry_date: date(l.expiry_date), mfg_date: date(l.mfg_date) });
+    resolved.push({ product_id: p.id, unit_code: /^[a-z0-9]{1,12}$/.test(l.unit_code) ? l.unit_code : p.base_unit, qty: Number(l.qty), lot_no: l.lot_no.slice(0, 60), expiry_date: date(l.expiry_date), mfg_date: date(l.mfg_date) });
   }
   const { data, error } = await supabase
     .from("stock_receipts")

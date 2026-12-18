@@ -59,7 +59,7 @@ export async function addReceiptLine(_: FormState, form: FormData): Promise<Form
     .object({
       receipt_id: uuid,
       product: z.string().min(1, "Choose a product."),
-      unit_code: z.string().regex(/^[a-z]{1,12}$/).optional(),
+      unit_code: z.string().regex(/^[a-z0-9]{1,12}$/).optional(),
       qty: z.coerce.number().positive("Enter a quantity greater than 0."),
       unit_cost: z.preprocess((x) => (x === "" || x == null ? null : Number(String(x).replace(/[₱,\s]/g, ""))), z.number().min(0).nullable()),
       lot_no: z.string().trim().max(60).default(""),

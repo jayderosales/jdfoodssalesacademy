@@ -63,6 +63,13 @@ describe("catalog", () => {
     await expect(t.db.query(`select public.to_base_qty($1, 'bottle', 1.5)`, [sauce])).rejects.toThrow(/whole number/);
     await expect(t.db.query(`select public.to_base_qty($1, 'kg', 1)`, [sauce])).rejects.toThrow(/No conversion/);
   });
+  it("has package-size units (gallon, liter, 500ml, 350ml, 60ml) that convert one-to-one to bottles", async () => {
+    const codes = (await t.db.query<{ code: string }>(`select code from public.units where code in ('gallon', 'liter', '500ml', '350ml', '60ml') order by code`)).rows.map((r) => r.code);
+    expect(codes).toEqual(["350ml", "500ml", "60ml", "gallon", "liter"]);
+    await expect(t.db.query(`insert into public.units (code, name) values ('123', 'digits only')`)).rejects.toThrow(/units_code_check/);
+    await t.db.query(`insert into public.product_units (product_id, unit_code, factor) values ($1, 'liter', 1) on conflict do nothing`, [sauce]);
+    expect(num((await one<{ q: string }>(`select public.to_base_qty($1, 'liter', 3) q`, [sauce])).q)).toBe(3);
+  });
   it("lets everyone see the catalog but only cost-permitted people see costs", async () => {
     expect((await t.as(rep, `select id from public.products where id = $1`, [sauce])).length).toBe(1);
     await t.as(ops, `select public.set_product_cost($1, 80, '')`, [cups]);

@@ -53,7 +53,7 @@ export async function addProductionLine(_: FormState, form: FormData): Promise<F
       report_id: uuid,
       product: z.string().trim().min(1, "Choose the product."),
       qty: z.coerce.number({ message: "Enter the quantity." }).positive("Enter a quantity greater than 0."),
-      unit_code: z.preprocess((x) => (x == null ? "" : x), z.string().regex(/^([a-z]{1,12})?$/, "Choose a unit.")),
+      unit_code: z.preprocess((x) => (x == null ? "" : x), z.string().regex(/^([a-z0-9]{1,12})?$/, "Choose a unit.")),
       lot_no: z.string().trim().min(1, "Enter the lot number.").max(60),
       mfg_date: isoDate,
       expiry_date: optionalDate,

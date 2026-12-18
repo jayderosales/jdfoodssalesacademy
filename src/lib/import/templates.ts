@@ -145,7 +145,7 @@ TEMPLATES.push(
         example: "finished_good",
         schema: z.string().trim().optional().transform((v) => (v ? v.toLowerCase().replace(/\s+/g, "_") : undefined)).pipe(z.enum(["finished_good", "raw_material", "packaging", "merchandise", "service", "bundle"], { message: "Use finished good, merchandise, raw material, packaging, bundle or service." }).optional()),
       },
-      { key: "base_unit", label: "Unit (pc, pack, bottle…)", aliases: ["unit", "uom"], example: "bottle", schema: z.string().trim().toLowerCase().optional().transform((v) => v || undefined).pipe(z.string().regex(/^[a-z]{1,12}$/, "Use a unit like pc, pack or bottle.").optional()) },
+      { key: "base_unit", label: "Unit (pc, pack, bottle…)", aliases: ["unit", "uom"], example: "bottle", schema: z.string().trim().toLowerCase().optional().transform((v) => v || undefined).pipe(z.string().regex(/^[a-z0-9]{1,12}$/, "Use a unit like pc, pack or bottle.").optional()) },
       { key: "size", label: "Size", example: "1 liter", schema: optionalText(60) },
       { key: "srp", label: "SRP", aliases: ["price", "retail price"], example: "256", schema: money },
       { key: "cost", label: "Cost per unit", aliases: ["unit cost"], example: "120", schema: money },
