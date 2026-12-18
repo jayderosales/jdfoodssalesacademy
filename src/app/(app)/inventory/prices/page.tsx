@@ -13,7 +13,7 @@ export default async function PricesPage({ searchParams }: { searchParams: Promi
   const { q, brand, category } = await searchParams;
   const opts = await catalogOptions();
   const supabase = await createClient();
-  let query = supabase.from("products").select("id, sku, name, base_unit, srp, item_type").eq("active", true).order("sku").limit(500);
+  let query = supabase.from("products").select("id, sku, name, srp, item_type").eq("active", true).order("sku").limit(500);
   if (brand) query = query.eq("brand_id", brand);
   if (category) query = query.eq("category_id", category);
   if (q) {
@@ -21,7 +21,7 @@ export default async function PricesPage({ searchParams }: { searchParams: Promi
     query = query.or(`sku.ilike.%${s}%,name.ilike.%${s}%`);
   }
   const { data } = await query;
-  const products = (data as { id: string; sku: string; name: string; base_unit: string; srp: string | null; item_type: string }[] | null) ?? [];
+  const products = (data as { id: string; sku: string; name: string; srp: string | null; item_type: string }[] | null) ?? [];
   const ids = products.map((p) => p.id);
   const seeCost = can(access, "inventory.view_cost");
   const [{ data: costs }, { data: stock }] = await Promise.all([
@@ -50,7 +50,6 @@ export default async function PricesPage({ searchParams }: { searchParams: Promi
       id: p.id,
       sku: p.sku,
       name: p.name,
-      unit: p.base_unit,
       srp: p.srp,
       cost,
       onHand: Number(q),

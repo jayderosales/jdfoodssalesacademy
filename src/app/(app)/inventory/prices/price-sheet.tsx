@@ -10,7 +10,6 @@ export interface SheetRow {
   id: string;
   sku: string;
   name: string;
-  unit: string;
   srp: string | null;
   cost: string | null;
   onHand: number;
@@ -114,7 +113,7 @@ export function PriceSheet({ rows, totals, canPrice, canCost, seeCost }: { rows:
                 <tr key={r.id} className="border-b">
                   <td className="px-2 py-1 font-mono text-xs">{r.sku}</td>
                   <td className="px-2 py-1">{r.name}</td>
-                  <td className="px-2 py-1 text-right tabular-nums text-muted-foreground">{r.stocked ? `${r.onHand.toLocaleString("en-PH")} ${r.unit}` : "—"}</td>
+                  <td className="px-2 py-1 text-right tabular-nums text-muted-foreground">{r.stocked ? r.onHand.toLocaleString("en-PH") : "—"}</td>
                   <td className="px-2 py-1 text-right">
                     <input
                       aria-label={`SRP for ${r.sku}`}
@@ -164,7 +163,7 @@ export function PriceSheet({ rows, totals, canPrice, canCost, seeCost }: { rows:
       </div>
       {rows.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">No products match.</p>}
       <p className="mt-3 text-xs text-muted-foreground">
-        Cost is per unit shown in the On hand column (e.g. per bottle). For items with stock, a new cost revalues the stock and is logged with your reason. Margins under 20% are shown in red. Values are on hand × the saved cost or SRP (all locations, including stock on QA hold) and update after you save.
+        Cost is per single item (one bottle, pack or piece). For items with stock, a new cost revalues the stock and is logged with your reason. Margins under 20% are shown in red. Values are on hand × the saved cost or SRP (all locations, including stock on QA hold) and update after you save.
       </p>
     </Card>
   );
