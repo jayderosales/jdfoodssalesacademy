@@ -64,10 +64,12 @@ export default async function UserPage({ params, searchParams }: { params: Promi
 
       {created && (
         <div className="mb-4">
-          <Alert tone="success">
+          <Alert tone={created === "invite_unsent" ? "danger" : "success"}>
             {created === "invite"
               ? "User created and invite email sent. They'll set their own password and two-step sign-in from the link."
-              : "User created. Share the temporary password with them securely (not in a group chat). They'll set up two-step sign-in when they first sign in."}
+              : created === "invite_unsent"
+                ? "User created, but the invite email couldn't be sent. Click \"Send password setup email\" below to try again."
+                : "User created. Share the temporary password with them securely (not in a group chat). They'll set up two-step sign-in when they first sign in."}
           </Alert>
         </div>
       )}

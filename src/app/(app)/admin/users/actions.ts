@@ -7,6 +7,8 @@ import { requirePermission } from "@/lib/auth";
 import { siteUrl } from "@/lib/safe-redirect";
 import { SERVICE_KEY_HELP, createAdminClient, createClient, serviceKeyMissing } from "@/lib/supabase/server";
 import { manilaToday } from "@/lib/utils";
+import { emailConfigured } from "@/lib/email";
+import { sendAccountEmail } from "@/lib/account-email-sender";
 
 export type FormState = { error?: string; message?: string };
 
@@ -42,7 +44,15 @@ export async function createUser(_: FormState, form: FormData): Promise<FormStat
   // The account starts with no roles; roles are granted below as the signed-in admin so RLS checks
   // that they may grant them, and the audit log records who did it.
   const app_metadata = { roles: [] as string[], full_name: v.full_name, team_id: v.team_id ?? "", hire_date: v.hire_date ?? "" };
-  if (v.method === "invite") {
+  let inviteUnsent = false;
+  if (v.method === "invite" && emailConfigured()) {
+    // Our own email (Brevo): Supabase's built-in sender allows only a few emails an hour.
+    const r = await sendAccountEmail(admin, "invite", v.email, v.full_name);
+    if (!r.userId) return { error: friendly(r.error ?? "User was not created.") };
+    userId = r.userId;
+    inviteUnsent = !r.sent;
+    if (!r.sent) console.error(`Invite email to ${v.email} failed: ${r.error}`);
+  } else if (v.method === "invite") {
     const { data, error } = await admin.auth.admin.inviteUserByEmail(v.email, {
       redirectTo: `${siteUrl()}/auth/callback?next=/account`,
     });
@@ -71,7 +81,7 @@ export async function createUser(_: FormState, form: FormData): Promise<FormStat
   if (rolesError) return { error: `Account created, but some roles couldn't be granted: ${friendly(rolesError.message)}` };
 
   revalidatePath("/admin/users");
-  redirect(`/admin/users/${userId}?created=${v.method}`);
+  redirect(`/admin/users/${userId}?created=${inviteUnsent ? "invite_unsent" : v.method}`);
 }
 
 const updateSchema = z.object({
@@ -211,6 +221,14 @@ export async function approveRegistration(_: FormState, form: FormData): Promise
 export async function sendReset(_: FormState, form: FormData): Promise<FormState> {
   await requirePermission("admin.users.manage");
   const email = z.string().email().parse(form.get("email"));
+  if (emailConfigured() && !serviceKeyMissing()) {
+    // Through our own email (Brevo), not Supabase's built-in sender (a few emails an hour).
+    const admin = createAdminClient();
+    const { data: prof } = await admin.from("profiles").select("full_name").eq("email", email).maybeSingle();
+    const r = await sendAccountEmail(admin, "recovery", email, (prof as { full_name?: string } | null)?.full_name);
+    if (!r.sent) return { error: `The email couldn't be sent: ${r.error ?? "unknown error"}` };
+    return { message: `Password setup email sent to ${email}.` };
+  }
   const supabase = await createClient();
   const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${siteUrl()}/auth/callback?next=/account` });
   if (error) return { error: error.message };

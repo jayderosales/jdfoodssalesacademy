@@ -2,7 +2,9 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient, createClient, serviceKeyMissing } from "@/lib/supabase/server";
+import { emailConfigured } from "@/lib/email";
+import { sendAccountEmail } from "@/lib/account-email-sender";
 import { safeNext, siteUrl } from "@/lib/safe-redirect";
 import { afterSignIn, recordLogin } from "@/lib/security";
 
@@ -47,6 +49,17 @@ export async function sendPasswordReset(_: FormState, form: FormData): Promise<F
   const parsed = email.safeParse(form.get("email"));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
 
+  if (emailConfigured() && !serviceKeyMissing()) {
+    // Through our own email (Brevo), not Supabase's built-in sender (a few emails an hour). Only for an existing
+    // account; the reply is the same either way so it doesn't reveal who has one.
+    const admin = createAdminClient();
+    const { data: prof } = await admin.from("profiles").select("full_name").eq("email", parsed.data).maybeSingle();
+    if (prof) {
+      const r = await sendAccountEmail(admin, "recovery", parsed.data, (prof as { full_name?: string }).full_name);
+      if (!r.sent) console.error(`Password reset email to ${parsed.data} failed: ${r.error}`);
+    }
+    return { message: "If that email has an account, a password reset link is on its way." };
+  }
   const supabase = await createClient();
   await supabase.auth.resetPasswordForEmail(parsed.data, {
     redirectTo: `${siteUrl()}/auth/callback?next=/account`,
