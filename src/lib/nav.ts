@@ -64,6 +64,7 @@ export const MODULES: ModuleEntry[] = [
 
   { section: "CEO reports", href: "/ceo", label: "Overview", icon: "gauge", perm: ["ceo.reports.view"] },
   { section: "CEO reports", href: "/ceo/sales", label: "Sales", icon: "chart", perm: ["ceo.reports.view"] },
+  { section: "CEO reports", href: "/ceo/sales-reports", label: "Sales reports", icon: "chart", perm: ["ceo.reports.view"] },
   { section: "CEO reports", href: "/ceo/cogs", label: "Cost of goods sold", icon: "chart", perm: ["ceo.reports.view"] },
   { section: "CEO reports", href: "/ceo/production", label: "Production", icon: "factory", perm: ["ceo.reports.view"] },
   { section: "CEO reports", href: "/ceo/fulfilment", label: "Incomplete orders", icon: "truck", perm: ["ceo.reports.view"] },

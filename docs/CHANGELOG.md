@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-21 — CEO reports: sales reports (summary, item, category, employee, payment type, receipts, discounts)
+- **CEO reports → Sales reports** (new menu item; also linked from CEO reports → Sales): seven tabs for this month, last month, the last 30 days, the year to date or any dates:
+  - **Sales summary**: gross sales, discounts, net sales, cost, gross profit, margin, orders and average order, with a by-day table.
+  - **Sales by item / by category / by employee** (the order's sales rep): qty, orders, gross, discounts, net, cost, gross profit and margin, with totals.
+  - **Sales by payment type**: confirmed payments by method, by date received (money in, not sales).
+  - **Receipts**: one row per released order with customer, employee, channel, items, discounts, total and paid status.
+  - **Discounts**: any line sold below its price-list price, by kind (% discount, customer/price-list price, price changed on the order) and line by line.
+- **⬇ Download Excel (all reports)**: one sheet per report.
+- Same basis as the other CEO sales figures (released orders, VAT-inclusive). "Sales by modifier" from POS systems has no equivalent here (orders have no modifiers). New functions `sales_report_lines` and `sales_report_payments` (CEO only), migration 20261221000001 applied to Supabase. Totals are added up in centavos (`src/lib/sales-reports.ts`, unit-tested).
+- 367 tests.
+
 ## 2026-12-18 — CEO reports: cost of goods sold, with Excel download
 - **CEO reports → Cost of goods sold** (new menu item; also a "Cost of goods sold this month" tile on the overview): COGS, sales, gross profit and margin for this month, last month, the last 30 days, the year to date or any dates; a **by product** table with totals; and the cost-of-sales accounts from the books beside it.
 - **⬇ Download Excel**: the same figures as a spreadsheet (by product with live formulas and totals, plus a Books sheet).

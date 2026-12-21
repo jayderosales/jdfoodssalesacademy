@@ -40,7 +40,7 @@ export default async function CeoSales({ searchParams }: { searchParams: Promise
 
   return (
     <>
-      <PageHeader title="Sales" description="Counted when an order is released for delivery (Ready for pickup). Amounts include VAT, as invoiced." />
+      <PageHeader title="Sales" description="Counted when an order is released for delivery (Ready for pickup). Amounts include VAT, as invoiced." actions={<Link href="/ceo/sales-reports" className="rounded-lg border px-3 py-1.5 text-sm">Sales reports: by item, category, employee…</Link>} />
       <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Tile label="Today" value={peso(s.sales.today)} sub={`${s.sales.orders_today} orders · yesterday ${peso(s.sales.yesterday)}`} />
         <Tile label="Month to date" value={peso(s.sales.mtd)} sub={<Delta now={n(s.sales.mtd)} before={n(s.sales.last_month_same_days)} label="same days last month" />} />
