@@ -6,7 +6,7 @@ import { Field, Input, Select } from "@/components/ui";
 import { createUser } from "../actions";
 
 export function NewUserForm({ teams, roles }: { teams: { id: string; label: string }[]; roles: { code: string; name: string; description: string }[] }) {
-  const [method, setMethod] = useState<"invite" | "password">("invite");
+  const [method, setMethod] = useState<"invite" | "password" | "code">("code");
   return (
     <ActionForm action={createUser} submitLabel={method === "invite" ? "Create and send invite" : "Create user"}>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -46,6 +46,10 @@ export function NewUserForm({ teams, roles }: { teams: { id: string; label: stri
       <fieldset className="space-y-2">
         <legend className="mb-1 text-sm font-medium">How will they sign in?</legend>
         <label className="flex items-start gap-2 text-sm">
+          <input type="radio" name="method" value="code" checked={method === "code"} onChange={() => setMethod("code")} className="mt-1" />
+          <span><strong>4-digit access code</strong> (no email): you give them the code; they sign in once with their email and the code, then set their own password.</span>
+        </label>
+        <label className="flex items-start gap-2 text-sm">
           <input type="radio" name="method" value="invite" checked={method === "invite"} onChange={() => setMethod("invite")} className="mt-1" />
           <span><strong>Email invite</strong>: they get a link to set their own password.</span>
         </label>
@@ -54,6 +58,12 @@ export function NewUserForm({ teams, roles }: { teams: { id: string; label: stri
           <span><strong>Temporary password</strong>: you share it with them; they can change it under “My account”.</span>
         </label>
       </fieldset>
+
+      {method === "code" && (
+        <Field label="4-digit access code" htmlFor="code" hint="Works once, for 7 days. Avoid easy codes like 1111 or 1234. Give it to them in person or by direct message.">
+          <Input id="code" name="code" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required autoComplete="off" className="w-32 text-center text-lg tracking-[0.4em]" />
+        </Field>
+      )}
 
       {method === "password" && (
         <Field label="Temporary password" htmlFor="password" hint="At least 8 characters.">

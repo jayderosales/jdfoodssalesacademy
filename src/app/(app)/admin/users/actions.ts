@@ -9,6 +9,8 @@ import { SERVICE_KEY_HELP, createAdminClient, createClient, serviceKeyMissing } 
 import { manilaToday } from "@/lib/utils";
 import { emailConfigured } from "@/lib/email";
 import { sendAccountEmail } from "@/lib/account-email-sender";
+import { randomBytes, randomUUID } from "node:crypto";
+import { CODE_VALID_DAYS, cleanCode, hashCode, weakCode } from "@/lib/login-code";
 
 export type FormState = { error?: string; message?: string };
 
@@ -23,13 +25,16 @@ const createSchema = z
     roles: z.array(roleCode).min(1, "Choose at least one role."),
     team_id: optionalUuid,
     hire_date: optionalDate,
-    method: z.enum(["invite", "password"]),
+    method: z.enum(["invite", "password", "code"]),
     password: z.string().optional(),
+    code: z.string().optional(),
   })
-  .refine((v) => v.method === "invite" || (v.password?.length ?? 0) >= 8, {
+  .refine((v) => v.method !== "password" || (v.password?.length ?? 0) >= 8, {
     message: "Temporary password must be at least 8 characters.",
     path: ["password"],
-  });
+  })
+  .refine((v) => v.method !== "code" || cleanCode(v.code) !== null, { message: "Enter a 4-digit access code.", path: ["code"] })
+  .refine((v) => v.method !== "code" || !weakCode(cleanCode(v.code) ?? ""), { message: "That code is too easy to guess (like 1111 or 1234). Choose another.", path: ["code"] });
 
 export async function createUser(_: FormState, form: FormData): Promise<FormState> {
   const me = await requirePermission("admin.users.manage");
@@ -59,7 +64,9 @@ export async function createUser(_: FormState, form: FormData): Promise<FormStat
     if (error) return { error: friendly(error.message) };
     userId = data.user?.id;
   } else {
-    const { data, error } = await admin.auth.admin.createUser({ email: v.email, password: v.password!, email_confirm: true, app_metadata });
+    // With an access code, the account gets a long random password nobody knows; they set their own after the code.
+    const password = v.method === "code" ? randomBytes(24).toString("base64url") : v.password!;
+    const { data, error } = await admin.auth.admin.createUser({ email: v.email, password, email_confirm: true, app_metadata });
     if (error) return { error: friendly(error.message) };
     userId = data.user?.id;
   }
@@ -79,6 +86,11 @@ export async function createUser(_: FormState, form: FormData): Promise<FormStat
     .from("user_roles")
     .insert((roles ?? []).map((r: { id: string }) => ({ user_id: userId, role_id: r.id, granted_by: me.id })));
   if (rolesError) return { error: `Account created, but some roles couldn't be granted: ${friendly(rolesError.message)}` };
+
+  if (v.method === "code") {
+    const r = await storeAccessCode(userId, v.email, cleanCode(v.code)!, me.id);
+    if (r.error) return { error: `Account created, but the access code wasn't saved: ${r.error} Set it on the user's page.` };
+  }
 
   revalidatePath("/admin/users");
   redirect(`/admin/users/${userId}?created=${inviteUnsent ? "invite_unsent" : v.method}`);
@@ -253,6 +265,69 @@ export async function resetMfa(_: FormState, form: FormData): Promise<FormState>
   await supabase.rpc("log_restricted_access", { p_table: "auth.mfa_factors", p_record: id, p_purpose: "MFA reset by administrator" });
   revalidatePath(`/admin/users/${id}`);
   return { message: data?.factors?.length ? "Two-step sign-in reset. They'll set it up again next time they sign in." : "This user had no authenticator set up." };
+}
+
+/** Give someone a temporary password without email (invite or reset emails not arriving). The admin types it. */
+export async function setTempPassword(_: FormState, form: FormData): Promise<FormState> {
+  const me = await requirePermission("admin.security.manage");
+  const parsed = z
+    .object({ id: z.string().uuid(), password: z.string().min(8, "Temporary password must be at least 8 characters.").max(72) })
+    .safeParse({ id: form.get("id"), password: form.get("password") });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const { id, password } = parsed.data;
+  if (id === me.id) return { error: "Change your own password under My account." };
+  if (serviceKeyMissing()) return { error: SERVICE_KEY_HELP };
+  const admin = createAdminClient();
+  const { error } = await admin.auth.admin.updateUserById(id, { password, email_confirm: true });
+  if (error) return { error: /weak|pwned|leaked/i.test(error.message) ? "That password is too easy to guess. Choose a longer one." : error.message };
+  // Record it in the audit trail as the signed-in admin (never the password itself).
+  const supabase = await createClient();
+  await supabase.rpc("log_restricted_access", { p_table: "auth.users", p_record: id, p_purpose: "Temporary password set by administrator" });
+  revalidatePath(`/admin/users/${id}`);
+  return { message: "Temporary password set. Give it to them privately; they can sign in with it now and change it under My account." };
+}
+
+/** Save a new access code for a user (cancels any older unused one). Codes are stored only as an HMAC. */
+async function storeAccessCode(userId: string, email: string, code: string, by: string): Promise<{ error?: string }> {
+  const admin = createAdminClient();
+  await admin.from("login_codes").update({ used_at: new Date().toISOString() }).eq("user_id", userId).is("used_at", null);
+  const id = randomUUID();
+  const { error } = await admin.from("login_codes").insert({
+    id,
+    email: email.toLowerCase(),
+    user_id: userId,
+    code_hash: hashCode(code, id, process.env.SUPABASE_SERVICE_ROLE_KEY!),
+    expires_at: new Date(Date.now() + CODE_VALID_DAYS * 86_400_000).toISOString(),
+    created_by: by,
+  });
+  if (error) {
+    console.error("store access code", error.message);
+    return { error: "Couldn't save the code." };
+  }
+  const supabase = await createClient();
+  await supabase.rpc("log_restricted_access", { p_table: "login_codes", p_record: userId, p_purpose: "Access code set by administrator" });
+  return {};
+}
+
+/** Give someone a 4-digit access code for their first sign-in (no email). They set their own password after. */
+export async function setAccessCode(_: FormState, form: FormData): Promise<FormState> {
+  // Same permission as setting a temporary password: a code lets someone into the account.
+  const me = await requirePermission("admin.security.manage");
+  const id = z.string().uuid().parse(form.get("id"));
+  const code = cleanCode(form.get("code"));
+  if (!code) return { error: "Enter a 4-digit code." };
+  if (weakCode(code)) return { error: "That code is too easy to guess (like 1111 or 1234). Choose another." };
+  if (id === me.id) return { error: "You can't set an access code for yourself." };
+  if (serviceKeyMissing()) return { error: SERVICE_KEY_HELP };
+  const admin = createAdminClient();
+  const { data: prof } = await admin.from("profiles").select("email, status").eq("id", id).maybeSingle();
+  const p = prof as { email: string; status: string } | null;
+  if (!p?.email) return { error: "User not found." };
+  if (p.status !== "active") return { error: "Activate the account first." };
+  const r = await storeAccessCode(id, p.email, code, me.id);
+  if (r.error) return { error: r.error };
+  revalidatePath(`/admin/users/${id}`);
+  return { message: `Access code set. Give it to them privately. They sign in with their email and this code (Access code tab) within ${CODE_VALID_DAYS} days, then set their own password.` };
 }
 
 function friendly(msg: string) {

@@ -7,12 +7,12 @@ import { siteUrl } from "@/lib/safe-redirect";
 import { createAdminClient, serviceKeyMissing } from "@/lib/supabase/server";
 import { deviceLabel } from "@/lib/user-agent";
 
-export type LoginMethod = "password" | "magic_link" | "invite" | "mfa" | "signout" | "idle_timeout";
+export type LoginMethod = "password" | "magic_link" | "email_code" | "invite" | "mfa" | "signout" | "idle_timeout";
 
 const DEVICE_COOKIE = "jdos_device";
 const TWO_YEARS = 60 * 60 * 24 * 365 * 2;
 
-async function requestInfo() {
+export async function requestInfo() {
   const h = await headers();
   const ip = (h.get("x-forwarded-for") ?? h.get("x-real-ip") ?? "").split(",")[0].trim();
   return { ip, userAgent: (h.get("user-agent") ?? "").slice(0, 300) };

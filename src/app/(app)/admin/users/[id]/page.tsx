@@ -10,7 +10,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { Profile } from "@/lib/types";
 import { formatDate, manilaToday } from "@/lib/utils";
 import {
-  approveRegistration, deactivateUser, grantRole, reactivateUser, resetMfa, revokeRole, sendReset, setManagedTeams, updateUser,
+  approveRegistration, deactivateUser, grantRole, reactivateUser, resetMfa, revokeRole, sendReset, setAccessCode, setManagedTeams, setTempPassword, updateUser,
 } from "../actions";
 
 export const metadata = { title: "Edit user" };
@@ -69,7 +69,9 @@ export default async function UserPage({ params, searchParams }: { params: Promi
               ? "User created and invite email sent. They'll set their own password and two-step sign-in from the link."
               : created === "invite_unsent"
                 ? "User created, but the invite email couldn't be sent. Click \"Send password setup email\" below to try again."
-                : "User created. Share the temporary password with them securely (not in a group chat). They'll set up two-step sign-in when they first sign in."}
+                : created === "code"
+                  ? "User created with an access code. Give them the code privately. They sign in on the Access code tab with their email and the code (within 7 days), then set their own password."
+                  : "User created. Share the temporary password with them securely (not in a group chat). They'll set up two-step sign-in when they first sign in."}
           </Alert>
         </div>
       )}
@@ -225,6 +227,28 @@ export default async function UserPage({ params, searchParams }: { params: Promi
                 </ActionForm>
               )}
             </div>
+            {user.status === "active" && can(access, "admin.security.manage") && !isSelf && (
+              <details className="mt-3 rounded-lg border p-3 text-sm" open={created === "invite_unsent"}>
+                <summary className="cursor-pointer font-medium">Give a 4-digit access code (no email needed)</summary>
+                <ActionForm action={setAccessCode} submitLabel="Set access code" className="mt-3 space-y-3">
+                  <input type="hidden" name="id" value={user.id} />
+                  <Field label="4-digit access code" htmlFor="access_code" hint="Works once, for 7 days. They sign in on the Access code tab with their email and this code, then set their own password. Setting a new code cancels the old one.">
+                    <Input id="access_code" name="code" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="off" required className="w-32 text-center text-lg tracking-[0.4em]" />
+                  </Field>
+                </ActionForm>
+              </details>
+            )}
+            {user.status === "active" && can(access, "admin.security.manage") && !isSelf && (
+              <details className="mt-3 rounded-lg border p-3 text-sm">
+                <summary className="cursor-pointer font-medium">Set a temporary password (no email needed)</summary>
+                <ActionForm action={setTempPassword} submitLabel="Set temporary password" className="mt-3 space-y-3" confirm="Replace this person's password? Their old password stops working.">
+                  <input type="hidden" name="id" value={user.id} />
+                  <Field label="Temporary password" htmlFor="temp_password" hint="At least 8 characters. Give it to them in person or by direct message, not in a group chat. They can change it under My account.">
+                    <Input id="temp_password" name="password" type="text" autoComplete="off" minLength={8} required />
+                  </Field>
+                </ActionForm>
+              </details>
+            )}
           </Card>
 
           <Card>

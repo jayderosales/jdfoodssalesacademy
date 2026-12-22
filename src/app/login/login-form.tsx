@@ -2,19 +2,19 @@
 
 import { useActionState, useState } from "react";
 import { Alert, Button, Field, Input } from "@/components/ui";
-import { sendMagicLink, sendPasswordReset, signInWithPassword, type FormState } from "./actions";
+import { sendPasswordReset, signInWithCode, signInWithPassword, type FormState } from "./actions";
 
-type Mode = "password" | "magic" | "reset";
+type Mode = "password" | "code" | "reset";
 
 export function LoginForm({ next }: { next?: string }) {
   const [mode, setMode] = useState<Mode>("password");
-  const action = mode === "password" ? signInWithPassword : mode === "magic" ? sendMagicLink : sendPasswordReset;
+  const action = mode === "password" ? signInWithPassword : mode === "code" ? signInWithCode : sendPasswordReset;
   const [state, formAction, pending] = useActionState<FormState, FormData>(action, {});
 
   return (
     <div className="space-y-4">
       <div role="tablist" aria-label="Sign-in method" className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1 text-sm">
-        {(["password", "magic"] as const).map((m) => (
+        {(["password", "code"] as const).map((m) => (
           <button
             key={m}
             role="tab"
@@ -23,7 +23,7 @@ export function LoginForm({ next }: { next?: string }) {
             onClick={() => setMode(m)}
             className={`min-h-9 rounded-md ${mode === m ? "bg-card font-semibold shadow-sm" : "text-muted-foreground"}`}
           >
-            {m === "password" ? "Password" : "Email link"}
+            {m === "password" ? "Password" : "Access code"}
           </button>
         ))}
       </div>
@@ -35,6 +35,13 @@ export function LoginForm({ next }: { next?: string }) {
           <Input id="email" name="email" type="email" autoComplete="email" inputMode="email" required />
         </Field>
 
+        {mode === "code" && (
+          <Field label="4-digit access code" htmlFor="code">
+            <Input id="code" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]*" maxLength={5} placeholder="0000" className="text-center text-2xl tracking-[0.5em]" required />
+          </Field>
+        )}
+        {mode === "code" && <p className="-mt-2 text-xs text-muted-foreground">First time? Use the code your admin gave you. You&apos;ll set your own password next.</p>}
+
         {mode === "password" && (
           <Field label="Password" htmlFor="password">
             <Input id="password" name="password" type="password" autoComplete="current-password" required />
@@ -45,7 +52,7 @@ export function LoginForm({ next }: { next?: string }) {
         {state.message && <Alert tone="success">{state.message}</Alert>}
 
         <Button type="submit" className="w-full" size="lg" disabled={pending}>
-          {pending ? "Please wait…" : mode === "password" ? "Sign in" : mode === "magic" ? "Email me a sign-in link" : "Send reset link"}
+          {pending ? "Please wait…" : mode === "reset" ? "Send reset link" : "Sign in"}
         </Button>
       </form>
 
